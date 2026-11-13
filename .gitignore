@@ -11,3 +11,7 @@ go.work.sum
 
 .claude/*
 !.claude/settings.json
+
+.terraform
+*.tfstate
+*.tfstate.backup
