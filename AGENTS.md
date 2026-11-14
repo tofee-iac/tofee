@@ -1,183 +1,312 @@
 # Agent Instructions
 
-## Project Overview
+## Project overview
 
-Toforal is the working name for a Go proof of concept that combines OpenTofu
-configuration and execution with a durable Temporal entity workflow.
+Toforal is a Go proof of concept for durable infrastructure as code using
+OpenTofu and Temporal.
 
-The goal is an idiomatic programming interface for managing infrastructure over
-its lifetime. Users supply `.tf` configuration and interact through operations
-and queries; they should not need to assemble CLI commands or parse terminal
-output.
+Users provide an OpenTofu configuration source and workspace. A long-running
+Temporal entity workflow manages planning, approval, application, destruction,
+state, and outputs for that stack.
+
+Keep the implementation small and understandable. Build working behaviour
+incrementally; do not introduce abstractions or features for hypothetical needs.
 
 ## Authorization and scope
 
-Treat questions, exploration, planning, preferences, and links as discussion—not
-permission to implement. Only create or modify files, write implementation code,
-change settings, or act in external systems when explicitly asked. Read-only
-research needed to answer questions is fine.
+Treat questions, exploration, planning, preferences, and links as discussion,
+not permission to implement.
 
-Agreeing to an approach, choosing a technology, or providing configuration does
-not authorize implementation. If intent is ambiguous, answer the question and
-ask before making changes. Keep authorized work within the requested scope.
+Only create or modify files, write implementation code, change settings, or act
+in external systems when explicitly asked. Read-only research is fine.
 
-Do not provision, change, or destroy real infrastructure, publish releases, push
-code, or send messages without authorization covering that action. A request to
-implement a feature does not itself authorize running it against a real account.
+By default, provide requested code and file contents inline. Only write files
+when explicitly asked to write them.
+
+Agreement on an approach or technology does not authorize implementation.
+Keep authorized work within the requested scope.
+
+Do not provision, modify, or destroy infrastructure, publish releases, push
+code, or send messages without authorization covering that action. Permission
+to implement a feature does not automatically authorize executing it against
+an infrastructure environment.
 
 Do not delegate to subagents unless explicitly requested.
 
 ## Product boundaries
 
-- This is a PoC. Prefer a small, understandable implementation over a platform.
 - Use Go and the Temporal Go SDK.
-- Bundling and invoking the OpenTofu binary is acceptable. Do not fork or extract
-  its internal engine unless explicitly requested.
-- Provide idiomatic, typed Go interfaces above the process boundary. Keep CLI
-  details inside the execution adapter.
-- Reuse OpenTofu's planning, dependency handling, providers, and state format.
-  Do not recreate its resource execution engine.
-- Initially, "up to date" means managing infrastructure against supplied desired
-  configuration. Automatic provider/module upgrades and autonomous drift repair
-  are separate scope decisions.
-- Do not expand this into a coding agent, Zigflow extension, hosted SaaS, UI, or
-  multi-tenant platform without a request.
+- Distribute Toforal as a standalone binary.
+- Use the user's installed OpenTofu executable.
+- Do not bundle OpenTofu or add a Docker image unless requested.
+- Do not implement an OpenTofu version manager.
+- Reuse OpenTofu's engine, providers, dependency graph, and state format.
+- Do not fork or extract OpenTofu internals unless requested.
+- Keep CLI invocation details inside the OpenTofu adapter.
+- Managing desired infrastructure does not imply automatically upgrading
+  providers/modules or automatically repairing drift.
+- Do not expand into a hosted platform, UI, coding agent, or Zigflow extension
+  without a request.
 
-## Entity workflow model
+## CLI
 
-Use one long-lived entity workflow per independently managed stack/state boundary,
-not one global workflow for every stack. Use a stable Workflow ID for the entity.
+The current execution command is `toforal run`. The `version` command reports
+Toforal and OpenTofu version information.
 
-The workflow owns the latest accepted OpenTofu state snapshot, recorded outputs,
-operation status, and the metadata needed to continue managing the stack.
-Workflow state is reconstructed from history; worker memory is not durable storage.
+There is no `toforal init` command. Initialization is an internal prerequisite
+of operations that need it.
 
-Expose this initial conceptual interface:
+The intended `run` behaviour is to:
+
+- Accept a configuration source and an OpenTofu workspace.
+- Connect to Temporal and start a worker.
+- Start or reconnect to the stack's entity workflow.
+- Remain available to execute operations.
+
+Starting `run` must not implicitly apply or destroy infrastructure.
+
+Stopping the worker does not destroy infrastructure or erase workflow state.
+Restarting should reconnect to the same entity rather than reset it.
+
+Do not assume planned behaviour is already implemented. Read the current code
+and distinguish scaffolding from working features.
+
+## Identity and task routing
+
+Keep these concepts distinct:
+
+- Configuration source: where configuration is obtained.
+- OpenTofu workspace: which instance of that configuration is managed.
+- Stack identity: the stable identity of the managed entity.
+- Task queue: routes work to workers capable of executing it.
+
+Avoid accidental identity collisions between configurations using the same
+workspace name.
+
+Do not use random or process-specific identifiers for persistent stack identity.
+Do not silently change an existing stack's identity when restarting.
+
+Workers sharing a task queue must be interchangeable for the tasks they receive,
+including access to configuration, recovery material, credentials, and compatible
+execution tools. A shared queue does not provide filesystem affinity.
+
+Keep naming and configuration minimal. Do not add required arguments or
+configuration files without a concrete need.
+
+## Stack entity workflow
+
+Use `StackWorkflow` as the Go workflow function. Preserve existing registered
+workflow names unless deliberately changing their compatibility contract.
+
+One entity represents one independently managed configuration/workspace and its
+OpenTofu state boundary.
+
+The workflow owns:
+
+- Accepted configuration revisions.
+- The authoritative recorded OpenTofu state snapshot.
+- Pending plans and approvals.
+- Operation status and recorded outputs.
+- Request deduplication information where necessary.
+
+Do not split authoritative OpenTofu state into one workflow per resource.
+OpenTofu remains responsible for resource dependency ordering and execution.
+
+Child workflows are optional. Introduce them only for a concrete lifecycle need,
+not merely to mirror the resource graph.
+
+## Operations and queries
+
+The intended interface includes:
 
 | Operation | Purpose |
 | --- | --- |
-| `plan` | Produce a plan for a particular configuration and state revision. |
-| `apply` | Apply an identified plan against its expected revision. |
-| `destroy` | Explicitly request destruction through the same serialised execution path. |
-| `state` | Read the latest recorded state snapshot. |
-| `output` | Read recorded OpenTofu outputs. |
-| `status` | Read operation progress and success, failure, or recovery status. |
+| `plan` | Produce a saved plan against an identified configuration and state revision. |
+| `approve` | Approve a specific pending plan. |
+| `apply` | Execute the identified, authorized plan. |
+| `destroy` | Request infrastructure destruction through the same controlled lifecycle. |
+| `state` | Query the latest recorded state. |
+| `output` | Query recorded outputs. |
+| `status` | Query operation and recovery status. |
+
+Implement these incrementally rather than building the whole interface upfront.
 
 Prefer Updates when callers need validation, a result, or an operation ID.
-Signals are appropriate for intentionally asynchronous requests. Choose and
-document whether an Update returns on acceptance or completion; never conflate
-the two. Queries are read-only and must not execute OpenTofu or perform I/O.
+Use Signals for intentionally asynchronous requests.
 
-Serialise stack operations explicitly. An entity workflow does not automatically
-prevent handlers from interleaving while they await Activities. For the PoC,
-reject busy requests or use a small explicit queue rather than introduce parallel
-stack operations.
+Distinguish accepting a request from completing its operation.
 
-Queries report the latest recorded snapshot, not live cloud state. Expose whether
-an operation is running or recovery is needed so an old snapshot is not presented
-as current infrastructure truth.
+Queries must be read-only, non-blocking, and free of external I/O. They report
+recorded information, not a fresh observation of infrastructure.
 
-## OpenTofu execution and state
+Serialize operations explicitly. Handlers can interleave when waiting on
+Activities. Reject busy requests or use a simple queue before introducing
+concurrent stack operations.
 
-Perform process execution, filesystem access, provider calls, and other side
-effects inside Activities. Keep Workflow code deterministic and use Temporal's
-workflow-safe concurrency, time, and cancellation primitives.
+Approval must identify a particular plan and its revisions. Do not use an
+unqualified boolean approval flag. Superseded plans require new approval.
 
-The initial intended flow is:
+## Configuration snapshots
 
-1. Materialise the configuration and accepted state into an isolated workspace.
-2. Execute the bundled OpenTofu binary using local state.
-3. Capture updated state, outputs, diagnostics, and the operation outcome.
-4. Record the outcome in the workflow, including usable partial state on failure.
+Read configuration through Activities, not Workflow filesystem access.
 
-Do not silently configure a conventional OpenTofu remote backend. The proposed
-design stores accepted state within Temporal. If supplied configuration declares
-an incompatible backend, reject it clearly rather than silently rewriting it.
+For the current worker-owned source model:
 
-Preserve the actual OpenTofu state snapshot. Human-readable output or `show -json`
-output is not a replacement for the state file. Preserve lineage and serial
-metadata; do not synthesise resource identities.
+1. Resolve the source.
+2. Capture relative paths and file contents.
+3. Assign a revision/content identity.
+4. Plan against an execution directory built from that snapshot.
 
-Bind plans to their configuration revision, state revision, and execution
-versions. Retain the actual saved plan if promising to apply that plan. Do not
-silently re-plan and execute a different change. Reject stale or mismatched plans.
+For VCS sources, record the resolved commit rather than relying on a mutable
+branch name.
 
-## Recovery is part of the design
+Treat each snapshot as a complete replacement so deleted files cannot linger.
 
-An OpenTofu apply and a Temporal Activity completion are not one transaction.
-Infrastructure can change and local state can advance before Temporal records
-the result. Never claim that Temporal automatically makes an apply exactly once.
+Include the lockfile and relevant variable inputs. Configuration may also depend
+on `.tofu`, JSON configuration variants, local modules, templates, and other
+supporting files.
 
-- Do not use disposable local state plus blind Activity retries for mutations.
-- Capture updated state after ordinary failures as well as successes. An apply
-  can partially succeed; failure does not imply rollback.
-- Before enabling mutating retries, establish how in-progress state survives a
-  worker/process failure. A persistent per-stack workspace is an acceptable PoC
-  option, with its disk/recovery limitations documented.
-- Do not overwrite newer recoverable workspace state with an older workflow
-  snapshot when retrying.
-- Prevent overlapping attempts, including an old process surviving an Activity
-  timeout. Temporal-side serialisation alone does not fence that process.
-- If the outcome cannot be established safely, record `recovery_required` and
-  stop further mutations until explicitly resolved.
-- Heartbeats and cancellation support are useful, but are not atomic state
-  persistence or proof that a subprocess stopped.
-- Retain recovery material until its result is durably recorded. Do not clean it
-  up merely because the command exited.
+For the PoC, support a clearly defined subset and reject unsupported dependencies
+rather than silently producing an incomplete snapshot.
 
-Keep the persistence mechanism minimal, but do not hide the failure window. A PoC
-may have documented limitations; it must not advertise guarantees it lacks.
+Do not reread a mutable source directory when applying an approved plan.
+Preserve its matching configuration and execution artifacts.
+
+## OpenTofu execution and versioning
+
+Use Activities for subprocesses, filesystem access, source retrieval, and other
+side effects. Keep Workflow code deterministic.
+
+Resolve `tofu` from the worker's environment. An explicitly configured executable
+path may be added when needed.
+
+Report the selected executable and version. The client's installed OpenTofu is
+irrelevant if a different machine executes the Activity.
+
+Record the engine version associated with plans. Do not silently execute an
+approved plan with a different engine version.
+
+Preserve `.terraform.lock.hcl`. Normal execution must not implicitly use
+`init -upgrade`.
+
+The lockfile pins providers, not remote modules. Use exact module versions or
+immutable source references where reproducibility is required.
+
+## Initialization and execution directories
+
+Successful initialization on one worker does not initialize another worker.
+
+Prepare the directory and run initialization inside each execution Activity that
+requires it, before planning or applying. Do not rely on a separate completed
+initialization Activity's local files.
+
+A typical operation:
+
+1. Materialize its configuration and lockfile.
+2. Restore the appropriate state without overwriting newer recovery material.
+3. Initialize dependencies without interactive prompts or implicit upgrades.
+4. Select the intended OpenTofu workspace.
+5. Execute the requested command.
+6. Capture diagnostics, artifacts, outputs, and updated state as appropriate.
+
+Once dependency selections exist, prefer read-only lockfile initialization.
+Treat dependency caches as an optimization, not durable state.
+
+Account for workspace-specific local state paths. Do not assume every workspace
+uses the default `terraform.tfstate` location.
+
+Use isolated execution directories. Working-directory selection should be
+explicit; avoid process-wide directory changes.
+
+## State and recovery
+
+The proposed architecture stores authoritative recorded state in Temporal rather
+than a conventional OpenTofu remote backend.
+
+Preserve the actual OpenTofu state snapshot, including lineage and serial.
+Human-readable output and `show -json` are not substitutes for the state file.
+
+Reject incompatible backend configuration rather than silently rewriting it.
+
+An apply and Activity completion are not one transaction. Infrastructure and
+local state can change before Temporal records the result.
+
+- Return captured stdout/stderr alongside command errors.
+- Capture usable updated state after partial failures.
+- Do not assume failed apply means rollback.
+- Do not blindly retry mutations using an old workflow snapshot.
+- Establish how in-progress state survives worker failure before claiming
+  recoverable execution.
+- A persistent workspace is an acceptable PoC approach if its limitations are
+  explicit.
+- Prevent overlapping attempts, including subprocesses surviving timeouts.
+- Heartbeats do not atomically persist OpenTofu state.
+- Cancellation is not proof that every subprocess or provider operation stopped.
+- Preserve recovery artifacts until their outcome is durably recorded.
+- If the outcome is uncertain, enter a recovery-required state and block further
+  mutations until resolved.
+
+Do not claim exactly-once infrastructure changes or seamless worker failover
+without implementing and verifying the necessary recovery mechanism.
 
 ## Continue-as-new
 
-After a successful apply, continue as new from the main Workflow loop once
-handlers and in-flight work have finished. Carry forward the accepted state,
-outputs, revisions, pending requests, and necessary deduplication metadata.
+After a successful apply, continue as new from the main Workflow loop at a safe
+boundary.
 
-Do not call continue-as-new inside an Update handler or abandon pending messages.
-Maintain application-level request IDs across runs where needed; server Update
-deduplication is scoped to a run.
+Finish handlers and in-flight work first. Carry forward accepted state, outputs,
+revisions, pending requests, and required deduplication information.
 
-Also consider history growth from plans, failures, and other messages. Successful
-applies must not be the only possible rollover boundary. A new run waits for work;
-it must not immediately apply again in a tight loop.
+Do not continue as new inside an Update handler or abandon pending messages.
 
-Continue-as-new bounds history growth, not the size of an individual state
-snapshot. Keep PoC payloads small and fail clearly before exceeding service limits.
-Externalising large artifacts or state is a future design decision, not a silent
-change to the proposed architecture.
+Also handle history growth from plans, failures, and other requests. Successful
+applies must not be the only possible rollover boundary.
 
-## Go and engineering conventions
+The new run waits for work; it must not immediately apply again in a tight loop.
 
-- Write straightforward, idiomatic Go with explicit dependencies and clear errors.
-- Keep Workflow orchestration separate from OpenTofu execution and workspace
-  management. Introduce interfaces at useful testing boundaries, not everywhere.
-- Prefer the standard library and established dependencies. Avoid speculative
-  abstractions, generic frameworks, and configuration without a concrete need.
-- Pass process arguments directly rather than constructing shell command strings.
-- Pin the bundled engine version. Keep execution environments reproducible and
-  avoid silently upgrading providers between plan and apply.
-- Treat state, saved plans, configuration, outputs, and diagnostics as potentially
-  sensitive. Do not log them wholesale or commit credentials/state artifacts.
-  Do not mistake OpenTofu's `sensitive` marker for encryption in Temporal history.
-- Keep changes focused. Do not perform unrelated refactors or introduce optional
-  services, telemetry, or deployment infrastructure without a reason in scope.
+Continue-as-new bounds history growth, not individual payload size. Keep PoC
+payloads small and surface clear limits. External storage is a separate design
+decision, not a silent architectural change.
 
-## Verification and communication
+## Go conventions
 
-Use focused tests for meaningful behaviour: operation serialisation, stale plans,
-partial failure state, duplicate requests across runs, and continue-as-new state
-transfer. Verify recovery behaviour before describing it as supported.
+- Prefer explicit, idiomatic Go and the standard library.
+- Keep CLI wiring, Workflow orchestration, Activities, and process execution
+  separate.
+- Introduce interfaces at useful boundaries rather than everywhere.
+- Pass subprocess arguments directly; do not construct shell command strings.
+- Preserve error wrapping and useful diagnostics.
+- Stream output through supplied writers while retaining captured output.
+- Keep mutable buffers inside execution code when crossing serialization
+  boundaries; use explicitly serializable results for Activities and Workflows.
+- Do not automatically store verbose command logs in Workflow history.
+- Treat state, plans, variables, and outputs as potentially sensitive.
+- Do not log sensitive artifacts wholesale or confuse a `sensitive` marker with
+  encryption.
+- Avoid unrelated refactors, speculative configuration, and optional services.
 
-Use Temporal's test facilities for Workflow behaviour and controlled local
-fixtures/fakes for engine interaction. Keep real-cloud integration tests opt-in
-and separately authorised. Do not add tests that merely mirror implementation or
-repeat broad checks after they already passed without a new reason.
+## Examples and verification
 
-Format Go changes and run relevant tests/checks. Report what changed, what was
-verified, and remaining limitations. Distinguish a proposed design from behaviour
-that has actually been implemented and exercised.
+Keep `examples/basic` a small, observable infrastructure lifecycle example.
 
-Communicate plainly and concisely. Explain tradeoffs and challenge assumptions
-when useful. Ask only for decisions that materially affect the authorised work;
-resolve routine implementation details within its scope.
+The current example uses the AWS provider against local Floci. Use explicit
+local endpoints and dummy credentials. Keep infrastructure resources separate
+from Toforal's state ownership.
+
+Use focused tests for meaningful behaviour, especially:
+
+- Configuration snapshot replacement.
+- Operation serialization and stale approvals.
+- Initialization on a fresh worker directory.
+- Partial failures and interrupted-apply recovery.
+- State transfer and deduplication across continue-as-new.
+
+Use Temporal's test facilities and controlled execution fixtures where suitable.
+Real infrastructure execution requires authorization.
+
+Format Go changes and run relevant checks. Do not add tests that merely mirror
+the implementation or repeatedly run broad checks without a reason.
+
+Explain what changed, what was verified, and remaining limitations. Keep
+communication plain and concise. Challenge assumptions when useful, and do not
+describe proposed behaviour as implemented.
