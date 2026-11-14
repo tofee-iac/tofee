@@ -16,8 +16,12 @@
 
 package workflows
 
-import "go.temporal.io/sdk/workflow"
+import (
+	"time"
+
+	"go.temporal.io/sdk/workflow"
+)
 
 func StackWorkflow(ctx workflow.Context) error {
-	return nil
+	return workflow.Sleep(ctx, time.Minute)
 }

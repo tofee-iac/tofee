@@ -22,7 +22,6 @@ import (
 	gh "github.com/mrsimonemms/golang-helpers"
 	"github.com/rs/zerolog/log"
 	"github.com/spf13/cobra"
-	"github.com/spf13/viper"
 	"github.com/toforal/toforal/pkg/activities"
 	"github.com/toforal/toforal/pkg/workflows"
 	temporal "github.com/zigflow/helpers"
@@ -31,9 +30,7 @@ import (
 	"go.temporal.io/sdk/workflow"
 )
 
-type runCmdOpts struct {
-	TaskQueue string
-}
+type runCmdOpts struct{}
 
 func runCmd(opts *runCmdOpts, temporalOpts *temporal.TemporalOpts) func(cmd *cobra.Command, args []string) error {
 	return func(cmd *cobra.Command, args []string) error {
@@ -66,13 +63,13 @@ func runCmd(opts *runCmdOpts, temporalOpts *temporal.TemporalOpts) func(cmd *cob
 		}
 		defer c.Close()
 
-		w := worker.New(c, opts.TaskQueue, worker.Options{
+		w := worker.New(c, workflows.TaskQueue, worker.Options{
 			SysInfoProvider: sysinfo.SysInfoProvider(),
 		})
 
 		log.Debug().Msg("Registering workflows")
 		w.RegisterWorkflowWithOptions(workflows.StackWorkflow, workflow.RegisterOptions{
-			Name: "stackWorkflow",
+			Name: workflows.StackWorkflowName,
 		})
 
 		acts, err := activities.NewActivities()
@@ -88,7 +85,7 @@ func runCmd(opts *runCmdOpts, temporalOpts *temporal.TemporalOpts) func(cmd *cob
 
 		if err := temporal.NewHealthCheck(
 			cmd.Context(),
-			[]string{opts.TaskQueue},
+			[]string{workflows.TaskQueue},
 			temporalOpts.HealthListenAddress,
 			c,
 		); err != nil {
@@ -116,21 +113,8 @@ func newRunCmd(temporalOpts *temporal.TemporalOpts) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "run",
 		Short: "Run a Toforal project",
-		PreRunE: func(cmd *cobra.Command, args []string) error {
-			if opts.TaskQueue == "" {
-				return fmt.Errorf("task queue not set")
-			}
-
-			return nil
-		},
-		RunE: runCmd(&opts, temporalOpts),
+		RunE:  runCmd(&opts, temporalOpts),
 	}
-
-	viper.SetDefault("task_queue", "toforal")
-	cmd.Flags().StringVar(
-		&opts.TaskQueue, "task-queue",
-		viper.GetString("task_queue"), "Temporal task queue value",
-	)
 
 	return cmd
 }

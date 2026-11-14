@@ -23,6 +23,7 @@ import (
 	"github.com/rs/zerolog"
 	"github.com/spf13/cobra"
 	"github.com/spf13/viper"
+	"github.com/toforal/toforal/cmd/workspace"
 	temporal "github.com/zigflow/helpers"
 )
 
@@ -64,6 +65,7 @@ func newRootCmd() *cobra.Command {
 	rootCmd.AddCommand(
 		newRunCmd(temporalOpts),
 		newVersionCmd(),
+		workspace.New(temporalOpts),
 	)
 
 	return rootCmd
