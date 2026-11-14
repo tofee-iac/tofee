@@ -3,11 +3,11 @@ module github.com/toforal/toforal
 go 1.27.3
 
 require (
-	github.com/mrsimonemms/golang-helpers v0.8.3
+	github.com/mrsimonemms/golang-helpers v0.8.4
 	github.com/rs/zerolog v1.35.1
 	github.com/spf13/cobra v1.10.2
 	github.com/spf13/viper v1.21.0
-	github.com/zigflow/helpers v0.2.4
+	github.com/zigflow/helpers v0.2.5
 	go.temporal.io/sdk v1.51.0
 	go.temporal.io/sdk/contrib/sysinfo v0.1.1
 )

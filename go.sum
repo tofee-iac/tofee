@@ -241,8 +241,8 @@ github.com/modern-go/reflect2 v0.0.0-20180701023420-4b7aa43c6742/go.mod h1:bx2lN
 github.com/modern-go/reflect2 v1.0.1/go.mod h1:bx2lNnkwVCuqBIxFjflWJWanXIb3RllmbCylyMrvgv0=
 github.com/molecule-man/go-brrr v1.3.1 h1:EwaJUzRIlp/dFmIpzq4J17CA5Zi5OHo2vOGmu09hF1w=
 github.com/molecule-man/go-brrr v1.3.1/go.mod h1:7ybW6/7gA3oKY45jOfVNjSJDtrr6ea4tzbsTkjmQDC4=
-github.com/mrsimonemms/golang-helpers v0.8.3 h1:X7u7xOP1Psx4b9suzkN3v+uEoHqFeYTDViCnxh8wmfk=
-github.com/mrsimonemms/golang-helpers v0.8.3/go.mod h1:IAhHHxAIFf0fMqIor6bNTHpueSJ4Ct/WRYJ4W69FTz8=
+github.com/mrsimonemms/golang-helpers v0.8.4 h1:H6I2HIdRjQF9NSS6esTWtdqtGZOnmS4GhmwAegCbgGQ=
+github.com/mrsimonemms/golang-helpers v0.8.4/go.mod h1:Jt9LYqt5m/wP3NlRcGMoo97iyt4GcFoqcDR9iTg1VnA=
 github.com/muesli/termenv v0.16.0 h1:S5AlUN9dENB57rsbnkPyfdGuWIlkmzJjbFf0Tf5FWUc=
 github.com/muesli/termenv v0.16.0/go.mod h1:ZRfOIKPFDYQoDFF4Olj7/QJbW60Ol/kL1pU3VfY/Cnk=
 github.com/munnerz/goautoneg v0.0.0-20191010083416-a7dc8b61c822 h1:C3w9PqII01/Oq1c1nUAm88MOHcQC9l5mIlSMApZMrHA=
@@ -377,8 +377,8 @@ github.com/yuin/goldmark v1.2.1/go.mod h1:3hX8gzYuyVAZsxl0MRgGTJEmQBFcNTphYh9dec
 github.com/yuin/goldmark v1.3.5/go.mod h1:mwnBkeHKe2W/ZEtQ+71ViKU8L12m81fl3OWwC1Zlc8k=
 github.com/yusufpapurcu/wmi v1.2.4 h1:zFUKzehAFReQwLys1b/iSMl+JQGSCSjtVqQn9bBrPo0=
 github.com/yusufpapurcu/wmi v1.2.4/go.mod h1:SBZ9tNy3G9/m5Oi98Zks0QjeHVDvuK0qfxQmPyzfmi0=
-github.com/zigflow/helpers v0.2.4 h1:3TDj+11FOhOLkOD26gEb4o4mnKGnTUNHg065u8zQUI8=
-github.com/zigflow/helpers v0.2.4/go.mod h1:EyRB7ekmWySR9US1RlmsoC2ChJZGrByyQRGbWwuu3Ow=
+github.com/zigflow/helpers v0.2.5 h1:+ZykeOBIIwe6bTyvmA3ymVRCKb1v/A+knk3AQoqIsms=
+github.com/zigflow/helpers v0.2.5/go.mod h1:jhchNOCUYLiVU9wwmKVQxt7hhqhhPZUjEJObrj0fGtw=
 go.opentelemetry.io/proto/otlp v0.7.0/go.mod h1:PqfVotwruBrMGOCsRd/89rSnXhoiJIqeYNgFYFoEGnI=
 go.shabbyrobe.org/gocovmerge v0.0.0-20230507111327-fa4f82cfbf4d h1:Ns9kd1Rwzw7t0BR8XMphenji4SmIoNZPn8zhYmaVKP8=
 go.shabbyrobe.org/gocovmerge v0.0.0-20230507111327-fa4f82cfbf4d/go.mod h1:92Uoe3l++MlthCm+koNi0tcUCX3anayogF0Pa/sp24k=

@@ -32,15 +32,14 @@ import (
 )
 
 type runCmdOpts struct {
-	temporal  *temporal.TemporalOpts
 	TaskQueue string
 }
 
-func runCmd(opts *runCmdOpts) func(cmd *cobra.Command, args []string) error {
+func runCmd(opts *runCmdOpts, temporalOpts *temporal.TemporalOpts) func(cmd *cobra.Command, args []string) error {
 	return func(cmd *cobra.Command, args []string) error {
 		metrics, err := temporal.NewPrometheusHandler(
-			opts.temporal.MetricsListenAddress,
-			opts.temporal.MetricsPrefix,
+			temporalOpts.MetricsListenAddress,
+			temporalOpts.MetricsPrefix,
 			nil,
 		)
 		if err != nil {
@@ -54,7 +53,7 @@ func runCmd(opts *runCmdOpts) func(cmd *cobra.Command, args []string) error {
 
 		c, err := temporal.NewConnection(
 			append(
-				temporal.ParseCobraOpts(opts.temporal),
+				temporal.ParseCobraOpts(temporalOpts),
 				temporal.WithZerolog(&log.Logger),
 				temporal.WithMetrics(metrics),
 			)...,
@@ -90,7 +89,7 @@ func runCmd(opts *runCmdOpts) func(cmd *cobra.Command, args []string) error {
 		if err := temporal.NewHealthCheck(
 			cmd.Context(),
 			[]string{opts.TaskQueue},
-			opts.temporal.HealthListenAddress,
+			temporalOpts.HealthListenAddress,
 			c,
 		); err != nil {
 			return gh.FatalError{
@@ -111,7 +110,7 @@ func runCmd(opts *runCmdOpts) func(cmd *cobra.Command, args []string) error {
 	}
 }
 
-func newRunCmd() *cobra.Command {
+func newRunCmd(temporalOpts *temporal.TemporalOpts) *cobra.Command {
 	var opts runCmdOpts
 
 	cmd := &cobra.Command{
@@ -124,7 +123,7 @@ func newRunCmd() *cobra.Command {
 
 			return nil
 		},
-		RunE: runCmd(&opts),
+		RunE: runCmd(&opts, temporalOpts),
 	}
 
 	viper.SetDefault("task_queue", "toforal")
@@ -132,8 +131,6 @@ func newRunCmd() *cobra.Command {
 		&opts.TaskQueue, "task-queue",
 		viper.GetString("task_queue"), "Temporal task queue value",
 	)
-
-	opts.temporal = temporal.NewCobraOpts(cmd, &temporal.TemporalOpts{})
 
 	return cmd
 }

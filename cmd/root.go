@@ -23,13 +23,15 @@ import (
 	"github.com/rs/zerolog"
 	"github.com/spf13/cobra"
 	"github.com/spf13/viper"
+	temporal "github.com/zigflow/helpers"
 )
 
 func newRootCmd() *cobra.Command {
 	viper.AutomaticEnv()
 
 	var opts struct {
-		LogLevel string
+		LogLevel     string
+		temporalOpts *temporal.TemporalOpts
 	}
 
 	rootCmd := &cobra.Command{
@@ -55,8 +57,12 @@ func newRootCmd() *cobra.Command {
 		viper.GetString("log_level"), "Set log level",
 	)
 
+	temporalOpts := temporal.NewCobraOpts(rootCmd, &temporal.TemporalOpts{}, &temporal.CobraOpts{
+		Persistent: true,
+	})
+
 	rootCmd.AddCommand(
-		newRunCmd(),
+		newRunCmd(temporalOpts),
 		newVersionCmd(),
 	)
 
