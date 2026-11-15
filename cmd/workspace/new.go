@@ -25,8 +25,6 @@ import (
 	"github.com/toforal/toforal/pkg/errors"
 	"github.com/toforal/toforal/pkg/workflows"
 	temporal "github.com/zigflow/helpers"
-	enumspb "go.temporal.io/api/enums/v1"
-	"go.temporal.io/sdk/client"
 )
 
 func newNewCmd(temporalOpts *temporal.TemporalOpts) *cobra.Command {
@@ -51,17 +49,15 @@ func newNewCmd(temporalOpts *temporal.TemporalOpts) *cobra.Command {
 			}
 			defer c.Close()
 
-			workflowOptions := client.StartWorkflowOptions{
-				TaskQueue:                workflows.TaskQueue,
-				ID:                       workspaceName,
-				WorkflowIDConflictPolicy: enumspb.WORKFLOW_ID_CONFLICT_POLICY_USE_EXISTING,
-			}
-
 			log.Info().
 				Str("workspace-name", workspaceName).
 				Msg("Creating new workspace")
 
-			if _, err := c.ExecuteWorkflow(cmd.Context(), workflowOptions, workflows.StackWorkflowName); err != nil {
+			if _, err := c.ExecuteWorkflow(
+				cmd.Context(),
+				workflows.StackStartWorkflowOptions(workspaceName),
+				workflows.StackWorkflow,
+			); err != nil {
 				return gh.FatalError{
 					Cause: err,
 					Msg:   "Unable to create workspace",

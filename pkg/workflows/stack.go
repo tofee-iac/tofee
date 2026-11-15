@@ -19,6 +19,8 @@ package workflows
 import (
 	"fmt"
 
+	enumspb "go.temporal.io/api/enums/v1"
+	"go.temporal.io/sdk/client"
 	"go.temporal.io/sdk/workflow"
 )
 
@@ -26,9 +28,12 @@ type stackState struct {
 	DeleteRequested bool
 }
 
-func stackWorkflowDeleteUpdateHandler(_ workflow.Context, state *stackState) error {
-	state.DeleteRequested = true
-	return nil
+func StackStartWorkflowOptions(workspaceName string) client.StartWorkflowOptions {
+	return client.StartWorkflowOptions{
+		ID:                       workspaceName,
+		TaskQueue:                TaskQueue,
+		WorkflowIDConflictPolicy: enumspb.WORKFLOW_ID_CONFLICT_POLICY_USE_EXISTING,
+	}
 }
 
 func StackWorkflow(ctx workflow.Context) error {
@@ -40,19 +45,42 @@ func StackWorkflow(ctx workflow.Context) error {
 	state := &stackState{}
 
 	// Register listeners to plan/apply/delete changes
-
-	logger.Debug("Registering delete listener")
+	logger.Debug("Registering plan listener", "workspace", info.WorkflowExecution.ID, "runId", info.WorkflowExecution.RunID)
 	if err := workflow.SetUpdateHandlerWithOptions(
+		ctx,
+		StackWorkflowPlanUpdate,
+		func(ctx workflow.Context) error {
+			return stackWorkflowPlanUpdateHandler(ctx, state)
+		},
+		workflow.UpdateHandlerOptions{},
+	); err != nil {
+		return fmt.Errorf("error registering apply handler: %w", err)
+	}
+
+	logger.Debug("Registering apply listener", "workspace", info.WorkflowExecution.ID, "runId", info.WorkflowExecution.RunID)
+	if err := workflow.SetUpdateHandlerWithOptions(
+		ctx,
+		StackWorkflowApplyUpdate,
+		func(ctx workflow.Context) error {
+			return stackWorkflowApplyUpdateHandler(ctx, state)
+		},
+		workflow.UpdateHandlerOptions{},
+	); err != nil {
+		return fmt.Errorf("error registering apply handler: %w", err)
+	}
+
+	logger.Debug("Registering delete listener", "workspace", info.WorkflowExecution.ID, "runId", info.WorkflowExecution.RunID)
+	if err := workflow.SetUpdateHandler(
 		ctx,
 		StackWorkflowDeleteUpdate,
 		func(ctx workflow.Context) error {
 			return stackWorkflowDeleteUpdateHandler(ctx, state)
 		},
-		workflow.UpdateHandlerOptions{},
 	); err != nil {
 		return fmt.Errorf("error registering delete handler: %w", err)
 	}
 
+	logger.Info("Workspace running and awaiting commands", "workspace", info.WorkflowExecution.ID)
 	if err := workflow.Await(ctx, func() bool {
 		return state.DeleteRequested && workflow.AllHandlersFinished(ctx)
 	}); err != nil {
@@ -60,7 +88,20 @@ func StackWorkflow(ctx workflow.Context) error {
 	}
 
 	// Delete the workspace - this leaves resources running unless an explicit "delete" update received
-	logger.Info("Deleting workspace", "id", info.WorkflowExecution.ID, "runId", info.WorkflowExecution.RunID)
+	logger.Info("Deleting workspace", "workspace", info.WorkflowExecution.ID, "runId", info.WorkflowExecution.RunID)
 
+	return nil
+}
+
+func stackWorkflowApplyUpdateHandler(ctx workflow.Context, state *stackState) error {
+	return nil
+}
+
+func stackWorkflowDeleteUpdateHandler(_ workflow.Context, state *stackState) error {
+	state.DeleteRequested = true
+	return nil
+}
+
+func stackWorkflowPlanUpdateHandler(ctx workflow.Context, state *stackState) error {
 	return nil
 }

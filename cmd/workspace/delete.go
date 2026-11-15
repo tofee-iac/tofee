@@ -25,7 +25,6 @@ import (
 	"github.com/toforal/toforal/pkg/errors"
 	"github.com/toforal/toforal/pkg/workflows"
 	temporal "github.com/zigflow/helpers"
-	enumspb "go.temporal.io/api/enums/v1"
 	"go.temporal.io/sdk/client"
 )
 
@@ -56,18 +55,15 @@ func newDeleteCmd(temporalOpts *temporal.TemporalOpts) *cobra.Command {
 				WaitForStage: client.WorkflowUpdateStageCompleted,
 			}
 
-			startWorkflowOpts := client.StartWorkflowOptions{
-				ID:                       workspaceName,
-				TaskQueue:                workflows.TaskQueue,
-				WorkflowIDConflictPolicy: enumspb.WORKFLOW_ID_CONFLICT_POLICY_USE_EXISTING,
-			}
-
-			startWorkflowOp := c.NewWithStartWorkflowOperation(startWorkflowOpts, workflows.StackWorkflowName)
+			startWorkflowOp := c.NewWithStartWorkflowOperation(
+				workflows.StackStartWorkflowOptions(workspaceName),
+				workflows.StackWorkflow,
+			)
 			if _, err := c.UpdateWithStartWorkflow(cmd.Context(), client.UpdateWithStartWorkflowOptions{
 				StartWorkflowOperation: startWorkflowOp,
 				UpdateOptions:          updateOptions,
 			}); err != nil {
-				return fmt.Errorf("error execute the delete workspace command: %w", err)
+				return fmt.Errorf("error executing the delete workspace command: %w", err)
 			}
 
 			fmt.Printf("Deleted workspace: %s\n", workspaceName)

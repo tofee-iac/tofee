@@ -28,7 +28,6 @@ import (
 	temporal "github.com/zigflow/helpers"
 	"go.temporal.io/sdk/contrib/sysinfo"
 	"go.temporal.io/sdk/worker"
-	"go.temporal.io/sdk/workflow"
 )
 
 type runCmdOpts struct{}
@@ -69,9 +68,7 @@ func runCmd(_ *runCmdOpts, temporalOpts *temporal.TemporalOpts) func(cmd *cobra.
 		})
 
 		log.Debug().Msg("Registering workflows")
-		w.RegisterWorkflowWithOptions(workflows.StackWorkflow, workflow.RegisterOptions{
-			Name: workflows.StackWorkflowName,
-		})
+		w.RegisterWorkflow(workflows.StackWorkflow)
 
 		acts, err := activities.NewActivities()
 		if err != nil {

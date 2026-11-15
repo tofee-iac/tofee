@@ -17,8 +17,9 @@
 package workflows
 
 const (
-	StackWorkflowName         = "stackWorkflow"
+	StackWorkflowApplyUpdate  = "apply"
 	StackWorkflowDeleteUpdate = "delete"
+	StackWorkflowPlanUpdate   = "plan"
 )
 
 const (
