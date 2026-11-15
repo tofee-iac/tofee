@@ -17,11 +17,50 @@
 package workflows
 
 import (
-	"time"
+	"fmt"
 
 	"go.temporal.io/sdk/workflow"
 )
 
+type stackState struct {
+	DeleteRequested bool
+}
+
+func stackWorkflowDeleteUpdateHandler(_ workflow.Context, state *stackState) error {
+	state.DeleteRequested = true
+	return nil
+}
+
 func StackWorkflow(ctx workflow.Context) error {
-	return workflow.Sleep(ctx, time.Minute)
+	info := workflow.GetInfo(ctx)
+
+	logger := workflow.GetLogger(ctx)
+	logger.Info("Creating new workspace", "id", info.WorkflowExecution.ID, "runId", info.WorkflowExecution.RunID)
+
+	state := &stackState{}
+
+	// Register listeners to plan/apply/delete changes
+
+	logger.Debug("Registering delete listener")
+	if err := workflow.SetUpdateHandlerWithOptions(
+		ctx,
+		StackWorkflowDeleteUpdate,
+		func(ctx workflow.Context) error {
+			return stackWorkflowDeleteUpdateHandler(ctx, state)
+		},
+		workflow.UpdateHandlerOptions{},
+	); err != nil {
+		return fmt.Errorf("error registering delete handler: %w", err)
+	}
+
+	if err := workflow.Await(ctx, func() bool {
+		return state.DeleteRequested && workflow.AllHandlersFinished(ctx)
+	}); err != nil {
+		return fmt.Errorf("error waiting for workflow to complete: %w", err)
+	}
+
+	// Delete the workspace - this leaves resources running unless an explicit "delete" update received
+	logger.Info("Deleting workspace", "id", info.WorkflowExecution.ID, "runId", info.WorkflowExecution.RunID)
+
+	return nil
 }

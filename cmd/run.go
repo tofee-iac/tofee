@@ -23,6 +23,7 @@ import (
 	"github.com/rs/zerolog/log"
 	"github.com/spf13/cobra"
 	"github.com/toforal/toforal/pkg/activities"
+	"github.com/toforal/toforal/pkg/errors"
 	"github.com/toforal/toforal/pkg/workflows"
 	temporal "github.com/zigflow/helpers"
 	"go.temporal.io/sdk/contrib/sysinfo"
@@ -32,7 +33,7 @@ import (
 
 type runCmdOpts struct{}
 
-func runCmd(opts *runCmdOpts, temporalOpts *temporal.TemporalOpts) func(cmd *cobra.Command, args []string) error {
+func runCmd(_ *runCmdOpts, temporalOpts *temporal.TemporalOpts) func(cmd *cobra.Command, args []string) error {
 	return func(cmd *cobra.Command, args []string) error {
 		metrics, err := temporal.NewPrometheusHandler(
 			temporalOpts.MetricsListenAddress,
@@ -58,7 +59,7 @@ func runCmd(opts *runCmdOpts, temporalOpts *temporal.TemporalOpts) func(cmd *cob
 		if err != nil {
 			return gh.FatalError{
 				Cause: err,
-				Msg:   "Unable to create client",
+				Msg:   errors.ErrUnableToCreateClient,
 			}
 		}
 		defer c.Close()

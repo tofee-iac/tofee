@@ -28,9 +28,9 @@ func New(temporalOpts *temporal.TemporalOpts) *cobra.Command {
 	}
 
 	rootCmd.AddCommand(
-		newDeleteCmd(),
-		newListCmd(),
-		newNewCmd(),
+		newDeleteCmd(temporalOpts),
+		newListCmd(temporalOpts),
+		newNewCmd(temporalOpts),
 	)
 
 	return rootCmd
