@@ -30,6 +30,24 @@ type Output struct {
 	Stderr bytes.Buffer
 }
 
+func Apply(ctx context.Context, workingDir string, stdout, stderr io.Writer) error {
+	_, err := tofuCmd(ctx, stdout, stderr, "-chdir", workingDir, "apply", "-auto-approve")
+	if err != nil {
+		return fmt.Errorf("error initialising tofu: %w", err)
+	}
+
+	return nil
+}
+
+func Init(ctx context.Context, workingDir string, stdout, stderr io.Writer) error {
+	_, err := tofuCmd(ctx, stdout, stderr, "-chdir", workingDir, "init")
+	if err != nil {
+		return fmt.Errorf("error initialising tofu: %w", err)
+	}
+
+	return nil
+}
+
 func Version(ctx context.Context) (string, error) {
 	output, err := tofuCmd(ctx, nil, nil, "version", "-json")
 	if err != nil {

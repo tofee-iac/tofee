@@ -18,14 +18,27 @@ package workflows
 
 import (
 	"fmt"
+	"time"
 
+	"github.com/toforal/toforal/pkg/activities"
 	enumspb "go.temporal.io/api/enums/v1"
 	"go.temporal.io/sdk/client"
+	"go.temporal.io/sdk/temporal"
 	"go.temporal.io/sdk/workflow"
 )
 
+var a *activities.Activities
+
+type ApplyInput struct {
+	FilePath string `json:"filePath"`
+}
+
+type ApplyResult struct{}
+
 type stackState struct {
-	DeleteRequested bool
+	ApplyInProgress        bool `json:"applyInProgress"`
+	DeleteRequested        bool `json:"deleteRequested"`
+	ContinueAsNewRequested bool `json:"continueAsNewRequested,omitempty"`
 }
 
 func StackStartWorkflowOptions(workspaceName string) client.StartWorkflowOptions {
@@ -36,65 +49,202 @@ func StackStartWorkflowOptions(workspaceName string) client.StartWorkflowOptions
 	}
 }
 
-func StackWorkflow(ctx workflow.Context) error {
+func StackWorkflow(ctx workflow.Context, state *stackState) error {
 	info := workflow.GetInfo(ctx)
 
-	logger := workflow.GetLogger(ctx)
-	logger.Info("Creating new workspace", "id", info.WorkflowExecution.ID, "runId", info.WorkflowExecution.RunID)
+	workspaceName := info.WorkflowExecution.ID
+	runID := info.WorkflowExecution.RunID
 
-	state := &stackState{}
+	if state == nil {
+		state = &stackState{}
+	}
+
+	logger := workflow.GetLogger(ctx)
+	logger.Info("Creating new workspace", "workspace", workspaceName, "runId", runID)
 
 	// Register listeners to plan/apply/delete changes
-	logger.Debug("Registering plan listener", "workspace", info.WorkflowExecution.ID, "runId", info.WorkflowExecution.RunID)
+	if err := registerStackWorkflowListeners(ctx, state); err != nil {
+		return err
+	}
+
+	logger.Info("Workspace running and awaiting commands", "workspace", workspaceName)
+	if err := workflow.Await(ctx, func() bool {
+		return (state.ContinueAsNewRequested || state.DeleteRequested) &&
+			workflow.AllHandlersFinished(ctx)
+	}); err != nil {
+		return fmt.Errorf("error waiting for workflow to complete: %w", err)
+	}
+
+	if state.DeleteRequested {
+		// Delete the workspace - this leaves resources running unless an explicit "delete" update received
+		logger.Info("Deleting workspace", "workspace", workspaceName, "runId", runID)
+		return nil
+	}
+
+	logger.Info("Continuing as new", "workspace", workspaceName, "runId", runID)
+	state.ContinueAsNewRequested = false
+	return workflow.NewContinueAsNewError(ctx, StackWorkflow, state)
+}
+
+func checkChangeCanBeMade(ctx workflow.Context, state *stackState) error {
+	logger := workflow.GetLogger(ctx)
+
+	logger.Debug("Checking if delete has been requested", "isDeleting", state.DeleteRequested)
+	if state.DeleteRequested {
+		return ErrDeleteInProgress
+	}
+
+	logger.Debug("Checking if apply in progress", "isApplying", state.ApplyInProgress)
+	if state.ApplyInProgress {
+		return ErrApplyInProgress
+	}
+
+	return nil
+}
+
+func registerStackWorkflowListeners(ctx workflow.Context, state *stackState) error {
+	info := workflow.GetInfo(ctx)
+	logger := workflow.GetLogger(ctx)
+
+	workspaceName := info.WorkflowExecution.ID
+	runID := info.WorkflowExecution.RunID
+
+	logger.Debug("Registering plan listener", "workspace", workspaceName, "runId", runID)
 	if err := workflow.SetUpdateHandlerWithOptions(
 		ctx,
 		StackWorkflowPlanUpdate,
 		func(ctx workflow.Context) error {
 			return stackWorkflowPlanUpdateHandler(ctx, state)
 		},
-		workflow.UpdateHandlerOptions{},
+		workflow.UpdateHandlerOptions{
+			Validator: func(ctx workflow.Context) error {
+				if err := checkChangeCanBeMade(ctx, state); err != nil {
+					return err
+				}
+				return nil
+			},
+		},
 	); err != nil {
-		return fmt.Errorf("error registering apply handler: %w", err)
+		return fmt.Errorf("error registering plan handler: %w", err)
 	}
 
-	logger.Debug("Registering apply listener", "workspace", info.WorkflowExecution.ID, "runId", info.WorkflowExecution.RunID)
+	logger.Debug("Registering apply listener", "workspace", workspaceName, "runId", runID)
 	if err := workflow.SetUpdateHandlerWithOptions(
 		ctx,
 		StackWorkflowApplyUpdate,
-		func(ctx workflow.Context) error {
-			return stackWorkflowApplyUpdateHandler(ctx, state)
+		func(ctx workflow.Context, input *ApplyInput) (*ApplyResult, error) {
+			return stackWorkflowApplyUpdateHandler(ctx, state, input)
 		},
-		workflow.UpdateHandlerOptions{},
+		workflow.UpdateHandlerOptions{
+			Validator: func(ctx workflow.Context, input *ApplyInput) error {
+				if input == nil {
+					return fmt.Errorf("requires ApplyInput data")
+				}
+
+				if input.FilePath == "" {
+					return fmt.Errorf("file path is required")
+				}
+
+				if err := checkChangeCanBeMade(ctx, state); err != nil {
+					return err
+				}
+				return nil
+			},
+		},
 	); err != nil {
 		return fmt.Errorf("error registering apply handler: %w", err)
 	}
 
-	logger.Debug("Registering delete listener", "workspace", info.WorkflowExecution.ID, "runId", info.WorkflowExecution.RunID)
-	if err := workflow.SetUpdateHandler(
+	logger.Debug("Registering delete listener", "workspace", workspaceName, "runId", runID)
+	if err := workflow.SetUpdateHandlerWithOptions(
 		ctx,
 		StackWorkflowDeleteUpdate,
 		func(ctx workflow.Context) error {
 			return stackWorkflowDeleteUpdateHandler(ctx, state)
 		},
+		workflow.UpdateHandlerOptions{
+			Validator: func(ctx workflow.Context) error {
+				if err := checkChangeCanBeMade(ctx, state); err != nil {
+					return err
+				}
+				return nil
+			},
+		},
 	); err != nil {
 		return fmt.Errorf("error registering delete handler: %w", err)
 	}
 
-	logger.Info("Workspace running and awaiting commands", "workspace", info.WorkflowExecution.ID)
-	if err := workflow.Await(ctx, func() bool {
-		return state.DeleteRequested && workflow.AllHandlersFinished(ctx)
-	}); err != nil {
-		return fmt.Errorf("error waiting for workflow to complete: %w", err)
-	}
-
-	// Delete the workspace - this leaves resources running unless an explicit "delete" update received
-	logger.Info("Deleting workspace", "workspace", info.WorkflowExecution.ID, "runId", info.WorkflowExecution.RunID)
-
 	return nil
 }
 
-func stackWorkflowApplyUpdateHandler(ctx workflow.Context, state *stackState) error {
-	return nil
+func stackWorkflowApplyUpdateHandler(ctx workflow.Context, state *stackState, input *ApplyInput) (*ApplyResult, error) {
+	logger := workflow.GetLogger(ctx)
+
+	workspaceName := workflow.GetInfo(ctx).WorkflowExecution.ID
+
+	if err := checkChangeCanBeMade(ctx, state); err != nil {
+		return nil, err
+	}
+
+	logger.Debug("Starting apply", "status", state.ApplyInProgress)
+	state.ApplyInProgress = true
+	defer func() {
+		logger.Debug("Ending apply", "status", state.ApplyInProgress)
+		state.ApplyInProgress = false
+	}()
+
+	ctx = workflow.WithActivityOptions(ctx, workflow.ActivityOptions{
+		StartToCloseTimeout: time.Minute,
+		RetryPolicy: &temporal.RetryPolicy{
+			InitialInterval:    time.Second,
+			BackoffCoefficient: 2.0,
+			MaximumInterval:    time.Minute,
+			MaximumAttempts:    5,
+		},
+		HeartbeatTimeout: time.Minute,
+	})
+
+	logger.Info("Running clone activity")
+	var cloneResult *activities.CloneResult
+	if err := workflow.ExecuteActivity(
+		ctx,
+		a.Clone,
+		activities.CloneInput{FilePath: input.FilePath},
+	).Get(ctx, &cloneResult); err != nil {
+		logger.Error("Error executing clone activity", "error", err)
+		return nil, err
+	}
+
+	logger.Info("Running init activity")
+	if err := workflow.ExecuteActivity(
+		ctx,
+		a.Init,
+		activities.InitInput{Dir: cloneResult.Dir},
+	).Get(ctx, nil); err != nil {
+		logger.Error("Error executing init activity", "error", err)
+		return nil, err
+	}
+
+	logger.Info("Running apply activity")
+	applyCtx := withActivityOptions(ctx, func(ao *workflow.ActivityOptions) {
+		ao.StartToCloseTimeout = 30 * time.Minute
+	})
+	var applyResult *activities.ApplyResult
+	if err := workflow.ExecuteActivity(
+		applyCtx,
+		a.Apply,
+		activities.ApplyInput{
+			Dir:           cloneResult.Dir,
+			WorkspaceName: workspaceName,
+		},
+	).Get(applyCtx, applyResult); err != nil {
+		logger.Error("Error executing apply activity", "error", err)
+		return nil, err
+	}
+
+	state.ContinueAsNewRequested = true
+
+	return nil, nil
 }
 
 func stackWorkflowDeleteUpdateHandler(_ workflow.Context, state *stackState) error {
@@ -104,4 +254,13 @@ func stackWorkflowDeleteUpdateHandler(_ workflow.Context, state *stackState) err
 
 func stackWorkflowPlanUpdateHandler(ctx workflow.Context, state *stackState) error {
 	return nil
+}
+
+func withActivityOptions(
+	ctx workflow.Context,
+	configure func(*workflow.ActivityOptions),
+) workflow.Context {
+	opts := workflow.GetActivityOptions(ctx)
+	configure(&opts)
+	return workflow.WithActivityOptions(ctx, opts)
 }

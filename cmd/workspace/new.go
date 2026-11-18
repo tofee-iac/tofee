@@ -57,6 +57,7 @@ func newNewCmd(temporalOpts *temporal.TemporalOpts) *cobra.Command {
 				cmd.Context(),
 				workflows.StackStartWorkflowOptions(workspaceName),
 				workflows.StackWorkflow,
+				nil,
 			); err != nil {
 				return gh.FatalError{
 					Cause: err,

@@ -16,16 +16,7 @@
 
 package activities
 
-import (
-	"context"
-)
-
 type Activities struct{}
-
-// @todo(sje): remove
-func (a *Activities) Placeholder(ctx context.Context) error {
-	return nil
-}
 
 func NewActivities() (*Activities, error) {
 	return &Activities{}, nil

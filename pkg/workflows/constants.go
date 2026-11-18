@@ -16,10 +16,17 @@
 
 package workflows
 
+import "errors"
+
+var (
+	ErrApplyInProgress  = errors.New("an apply is already running")
+	ErrDeleteInProgress = errors.New("workspace is closing")
+)
+
 const (
-	StackWorkflowApplyUpdate  = "apply"
-	StackWorkflowDeleteUpdate = "delete"
-	StackWorkflowPlanUpdate   = "plan"
+	StackWorkflowApplyUpdate  = "applyUpdate"
+	StackWorkflowDeleteUpdate = "deleteUpdate"
+	StackWorkflowPlanUpdate   = "planUpdate"
 )
 
 const (

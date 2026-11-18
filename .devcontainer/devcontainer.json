@@ -21,5 +21,11 @@
   },
   "containerEnv": {
     "GIT_REPO": "github.com/toforal/toforal"
-  }
+  },
+  "forwardPorts": [
+    4500,
+    4566,
+    7233,
+    8233
+  ]
 }

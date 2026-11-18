@@ -18,10 +18,12 @@ package cmd
 
 import (
 	"fmt"
+	"path/filepath"
 
 	gh "github.com/mrsimonemms/golang-helpers"
 	"github.com/rs/zerolog/log"
 	"github.com/spf13/cobra"
+	"github.com/spf13/viper"
 	"github.com/toforal/toforal/pkg/errors"
 	"github.com/toforal/toforal/pkg/workflows"
 	temporal "github.com/zigflow/helpers"
@@ -29,10 +31,32 @@ import (
 )
 
 func newApplyCmd(temporalOpts *temporal.TemporalOpts) *cobra.Command {
+	var opts struct {
+		FilePath string
+	}
+
 	cmd := &cobra.Command{
 		Use:   "apply",
 		Short: "Creates or updates infrastructure",
 		Args:  cobra.ExactArgs(1),
+		PreRunE: func(cmd *cobra.Command, args []string) error {
+			if opts.FilePath == "" {
+				return gh.FatalError{
+					Msg: "File path is required",
+				}
+			}
+
+			absPath, err := filepath.Abs(opts.FilePath)
+			if err != nil {
+				return gh.FatalError{
+					Cause: err,
+					Msg:   "Error resolving file path",
+				}
+			}
+			opts.FilePath = absPath
+
+			return nil
+		},
 		RunE: func(cmd *cobra.Command, args []string) error {
 			workspaceName := args[0]
 
@@ -51,6 +75,11 @@ func newApplyCmd(temporalOpts *temporal.TemporalOpts) *cobra.Command {
 			defer c.Close()
 
 			updateOptions := client.UpdateWorkflowOptions{
+				Args: []any{
+					&workflows.ApplyInput{
+						FilePath: opts.FilePath,
+					},
+				},
 				UpdateName:   workflows.StackWorkflowApplyUpdate,
 				WaitForStage: client.WorkflowUpdateStageCompleted,
 			}
@@ -58,17 +87,39 @@ func newApplyCmd(temporalOpts *temporal.TemporalOpts) *cobra.Command {
 			startWorkflowOp := c.NewWithStartWorkflowOperation(
 				workflows.StackStartWorkflowOptions(workspaceName),
 				workflows.StackWorkflow,
+				nil,
 			)
-			if _, err := c.UpdateWithStartWorkflow(cmd.Context(), client.UpdateWithStartWorkflowOptions{
+
+			handler, err := c.UpdateWithStartWorkflow(cmd.Context(), client.UpdateWithStartWorkflowOptions{
 				StartWorkflowOperation: startWorkflowOp,
 				UpdateOptions:          updateOptions,
-			}); err != nil {
-				return fmt.Errorf("error execute the apply workspace command: %w", err)
+			})
+			if err != nil {
+				return gh.FatalError{
+					Cause: err,
+					Msg:   "Unable to update workflow",
+				}
 			}
+
+			var result *workflows.ApplyResult
+			if err := handler.Get(cmd.Context(), &result); err != nil {
+				return gh.FatalError{
+					Cause: err,
+					Msg:   "Unable to get update result",
+				}
+			}
+
+			fmt.Printf("%+v\n", result)
 
 			return nil
 		},
 	}
+
+	viper.SetDefault("file_path", ".")
+	cmd.Flags().StringVarP(
+		&opts.FilePath, "file-path", "f",
+		viper.GetString("file_path"), "Path to Terraform files",
+	)
 
 	return cmd
 }
