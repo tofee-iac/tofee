@@ -1,2 +1,6 @@
 [mcp_servers.opentofu]
 url = "https://mcp.opentofu.org/mcp"
+
+[mcp_servers.temporalMcp]
+command = "temporal-mcp"
+args = ["-stdio", "-config", "./.temporal/mcp/local.yaml"]

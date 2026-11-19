@@ -3,6 +3,15 @@
     "opentofu": {
       "type": "http",
       "url": "https://mcp.opentofu.org/mcp"
+    },
+    "temporalMcp": {
+      "type": "stdio",
+      "command": "temporal-mcp",
+      "args": [
+        "-stdio",
+        "-config",
+        "${workspaceFolder}/.temporal/mcp/local.yaml"
+      ]
     }
   }
 }

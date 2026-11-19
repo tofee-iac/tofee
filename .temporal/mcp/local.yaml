@@ -1,0 +1,5 @@
+targets:
+  - name: local
+    description: Local Temporal dev server.
+    address: localhost:7233
+    namespace: default
