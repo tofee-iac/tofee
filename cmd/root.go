@@ -21,9 +21,11 @@ import (
 
 	gh "github.com/mrsimonemms/golang-helpers"
 	"github.com/rs/zerolog"
+	"github.com/rs/zerolog/log"
 	"github.com/spf13/cobra"
 	"github.com/spf13/viper"
 	"github.com/toforal/toforal/cmd/workspace"
+	"github.com/toforal/toforal/pkg/logging"
 	temporal "github.com/zigflow/helpers"
 )
 
@@ -35,6 +37,8 @@ func newRootCmd() *cobra.Command {
 		temporalOpts *temporal.TemporalOpts
 	}
 
+	var runCommand *cobra.Command
+
 	rootCmd := &cobra.Command{
 		Use:           "Toforal",
 		Short:         "Durable infrastructure as code",
@@ -42,6 +46,11 @@ func newRootCmd() *cobra.Command {
 		SilenceErrors: true,
 		Version:       Version,
 		PersistentPreRunE: func(cmd *cobra.Command, args []string) error {
+			log.Logger = logging.NewCommandLogger(
+				cmd.ErrOrStderr(),
+				cmd == runCommand,
+			)
+
 			level, err := zerolog.ParseLevel(opts.LogLevel)
 			if err != nil {
 				return err
@@ -62,9 +71,11 @@ func newRootCmd() *cobra.Command {
 		Persistent: true,
 	})
 
+	runCommand = newRunCmd(temporalOpts)
+
 	rootCmd.AddCommand(
 		newApplyCmd(temporalOpts),
-		newRunCmd(temporalOpts),
+		runCommand,
 		newVersionCmd(),
 		workspace.New(temporalOpts),
 	)
@@ -73,6 +84,8 @@ func newRootCmd() *cobra.Command {
 }
 
 func Execute() {
+	log.Logger = logging.NewCommandLogger(os.Stderr, false)
+
 	if err := newRootCmd().Execute(); err != nil {
 		os.Exit(gh.HandleFatalError(err))
 	}
