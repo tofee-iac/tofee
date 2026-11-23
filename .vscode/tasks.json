@@ -13,6 +13,20 @@
       "runOptions": {
         "runOn": "folderOpen"
       }
+    },
+    {
+      "label": "Run Floci",
+      "type": "shell",
+      "command": "floci status -q || floci start && curl -fsS -o /dev/null localhost:4566/_floci/ui || { code=$?; echo \"Floci failed with exit code $code\"; exec bash; }",
+      "group": "none",
+      "presentation": {
+        "reveal": "always",
+        "panel": "new",
+        "close": true
+      },
+      "runOptions": {
+        "runOn": "folderOpen"
+      }
     }
   ]
 }
