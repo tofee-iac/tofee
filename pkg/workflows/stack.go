@@ -27,19 +27,18 @@ import (
 	"go.temporal.io/sdk/workflow"
 )
 
-var a *activities.Activities
+type stackState struct {
+	ApplyInProgress        bool   `json:"applyInProgress"`
+	DeleteRequested        bool   `json:"deleteRequested"`
+	ContinueAsNewRequested bool   `json:"continueAsNewRequested,omitempty"`
+	State                  []byte `json:"tfState"`
+}
 
 type ApplyInput struct {
 	FilePath string `json:"filePath"`
 }
 
 type ApplyResult struct{}
-
-type stackState struct {
-	ApplyInProgress        bool `json:"applyInProgress"`
-	DeleteRequested        bool `json:"deleteRequested"`
-	ContinueAsNewRequested bool `json:"continueAsNewRequested,omitempty"`
-}
 
 func StackStartWorkflowOptions(workspaceName string) client.StartWorkflowOptions {
 	return client.StartWorkflowOptions{
@@ -103,6 +102,18 @@ func checkChangeCanBeMade(ctx workflow.Context, state *stackState) error {
 }
 
 func registerStackWorkflowListeners(ctx workflow.Context, state *stackState) error {
+	if err := registerStackWorkflowOperationListeners(ctx, state); err != nil {
+		return err
+	}
+
+	if err := registerStackWorkflowStateListeners(ctx, state); err != nil {
+		return err
+	}
+
+	return nil
+}
+
+func registerStackWorkflowOperationListeners(ctx workflow.Context, state *stackState) error {
 	info := workflow.GetInfo(ctx)
 	logger := workflow.GetLogger(ctx)
 
@@ -172,6 +183,54 @@ func registerStackWorkflowListeners(ctx workflow.Context, state *stackState) err
 		},
 	); err != nil {
 		return fmt.Errorf("error registering delete handler: %w", err)
+	}
+
+	return nil
+}
+
+func registerStackWorkflowStateListeners(ctx workflow.Context, state *stackState) error {
+	info := workflow.GetInfo(ctx)
+	logger := workflow.GetLogger(ctx)
+
+	workspaceName := info.WorkflowExecution.ID
+	runID := info.WorkflowExecution.RunID
+
+	logger.Debug("Registering delete state listener", "workspace", workspaceName, "runId", runID)
+	if err := workflow.SetUpdateHandler(
+		ctx,
+		StackWorkflowDeleteStateUpdate,
+		func(_ workflow.Context) error {
+			logger.Info("Deleting TF State")
+			state.State = []byte("")
+			return nil
+		},
+	); err != nil {
+		return fmt.Errorf("error registering delete state handler: %w", err)
+	}
+
+	logger.Debug("Registering read state listener", "workspace", workspaceName, "runId", runID)
+	if err := workflow.SetQueryHandler(
+		ctx,
+		StackWorkflowReadStateQuery,
+		func() ([]byte, error) {
+			return state.State, nil
+		},
+	); err != nil {
+		return fmt.Errorf("error registering read state handler: %w", err)
+	}
+
+	logger.Debug("Registering write state listener", "workspace", workspaceName, "runId", runID)
+	if err := workflow.SetUpdateHandlerWithOptions(
+		ctx,
+		StackWorkflowWriteStateUpdate,
+		func(ctx workflow.Context, newState []byte) ([]byte, error) {
+			logger.Info("Updating TF State")
+			state.State = newState
+			return newState, nil
+		},
+		workflow.UpdateHandlerOptions{},
+	); err != nil {
+		return fmt.Errorf("error registering write state handler: %w", err)
 	}
 
 	return nil

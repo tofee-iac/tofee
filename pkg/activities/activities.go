@@ -16,8 +16,10 @@
 
 package activities
 
-type Activities struct{}
+type Activities struct {
+	backendAddress string
+}
 
-func NewActivities() (*Activities, error) {
-	return &Activities{}, nil
+func NewActivities(backendAddress string) (*Activities, error) {
+	return &Activities{backendAddress: backendAddress}, nil
 }
