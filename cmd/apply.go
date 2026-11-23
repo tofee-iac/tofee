@@ -38,7 +38,6 @@ func newApplyCmd(temporalOpts *temporal.TemporalOpts) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "apply",
 		Short: "Creates or updates infrastructure",
-		Args:  cobra.ExactArgs(1),
 		PreRunE: func(cmd *cobra.Command, args []string) error {
 			if opts.FilePath == "" {
 				return gh.FatalError{
@@ -58,7 +57,7 @@ func newApplyCmd(temporalOpts *temporal.TemporalOpts) *cobra.Command {
 			return nil
 		},
 		RunE: func(cmd *cobra.Command, args []string) error {
-			workspaceName := args[0]
+			workspaceName := "default"
 
 			c, err := temporal.NewConnection(
 				append(
