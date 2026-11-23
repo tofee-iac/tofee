@@ -23,8 +23,9 @@ import (
 
 func New(temporalOpts *temporal.TemporalOpts) *cobra.Command {
 	rootCmd := &cobra.Command{
-		Use:   "workspace",
-		Short: "Workspace management",
+		Use:    "workspace",
+		Short:  "Workspace management",
+		Hidden: true,
 	}
 
 	rootCmd.AddCommand(
