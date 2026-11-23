@@ -17,22 +17,28 @@
 package cmd
 
 import (
+	"context"
 	"fmt"
+	"time"
 
 	gh "github.com/mrsimonemms/golang-helpers"
 	"github.com/rs/zerolog/log"
 	"github.com/spf13/cobra"
+	"github.com/spf13/viper"
 	"github.com/toforal/toforal/pkg/activities"
 	"github.com/toforal/toforal/pkg/errors"
+	"github.com/toforal/toforal/pkg/state"
 	"github.com/toforal/toforal/pkg/workflows"
 	temporal "github.com/zigflow/helpers"
 	"go.temporal.io/sdk/contrib/sysinfo"
 	"go.temporal.io/sdk/worker"
 )
 
-type runCmdOpts struct{}
+type runCmdOpts struct {
+	BackendPort int
+}
 
-func runCmd(_ *runCmdOpts, temporalOpts *temporal.TemporalOpts) func(cmd *cobra.Command, args []string) error {
+func runCmd(opts *runCmdOpts, temporalOpts *temporal.TemporalOpts) func(cmd *cobra.Command, args []string) error {
 	return func(cmd *cobra.Command, args []string) error {
 		metrics, err := temporal.NewPrometheusHandler(
 			temporalOpts.MetricsListenAddress,
@@ -63,6 +69,25 @@ func runCmd(_ *runCmdOpts, temporalOpts *temporal.TemporalOpts) func(cmd *cobra.
 		}
 		defer c.Close()
 
+		backend, err := state.NewStateBackend(cmd.Context(), c, opts.BackendPort)
+		if err != nil {
+			return gh.FatalError{
+				Cause: err,
+				Msg:   "Error starting the backend server",
+			}
+		}
+		log.Debug().Str("address", backend.Address).Msg("State backend HTTP server running")
+
+		defer func() {
+			log.Debug().Msg("Closing state backend")
+			ctx, cancel := context.WithTimeout(cmd.Context(), 10*time.Second)
+			defer cancel()
+
+			if err := backend.Shutdown(ctx); err != nil {
+				log.Error().Err(err).Msg("Error stopping state backend")
+			}
+		}()
+
 		w := worker.New(c, workflows.TaskQueue, worker.Options{
 			SysInfoProvider: sysinfo.SysInfoProvider(),
 		})
@@ -70,7 +95,7 @@ func runCmd(_ *runCmdOpts, temporalOpts *temporal.TemporalOpts) func(cmd *cobra.
 		log.Debug().Msg("Registering workflows")
 		w.RegisterWorkflow(workflows.StackWorkflow)
 
-		acts, err := activities.NewActivities()
+		acts, err := activities.NewActivities(backend.Address)
 		if err != nil {
 			return gh.FatalError{
 				Cause: err,
@@ -113,6 +138,12 @@ func newRunCmd(temporalOpts *temporal.TemporalOpts) *cobra.Command {
 		Short: "Run a Toforal project",
 		RunE:  runCmd(&opts, temporalOpts),
 	}
+
+	viper.SetDefault("backend_port", 0)
+	cmd.Flags().IntVarP(
+		&opts.BackendPort, "backend-port", "p",
+		viper.GetInt("backend_port"), "Port to use for the backend state server. Use 0 to randomly assign a free port",
+	)
 
 	return cmd
 }

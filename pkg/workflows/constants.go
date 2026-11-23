@@ -16,7 +16,13 @@
 
 package workflows
 
-import "errors"
+import (
+	"errors"
+
+	"github.com/toforal/toforal/pkg/activities"
+)
+
+var a *activities.Activities
 
 var (
 	ErrApplyInProgress  = errors.New("an apply is already running")
@@ -24,9 +30,13 @@ var (
 )
 
 const (
-	StackWorkflowApplyUpdate  = "applyUpdate"
-	StackWorkflowDeleteUpdate = "deleteUpdate"
-	StackWorkflowPlanUpdate   = "planUpdate"
+	StackWorkflowApplyUpdate       = "applyUpdate"
+	StackWorkflowDeleteUpdate      = "deleteUpdate"
+	StackWorkflowDeleteStateUpdate = "deleteState"
+	StackWorkflowPlanUpdate        = "planUpdate"
+	StackWorkflowWriteStateUpdate  = "writeState"
+
+	StackWorkflowReadStateQuery = "readState"
 )
 
 const (
