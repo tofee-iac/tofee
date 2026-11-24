@@ -16,10 +16,23 @@
 
 package activities
 
+import (
+	"fmt"
+
+	"github.com/toforal/toforal/pkg/tofu"
+)
+
 type Activities struct {
-	backendAddress string
+	tf *tofu.Tofu
 }
 
 func NewActivities(backendAddress string) (*Activities, error) {
-	return &Activities{backendAddress: backendAddress}, nil
+	tf, err := tofu.New(backendAddress)
+	if err != nil {
+		return nil, fmt.Errorf("error create tofu instance: %w", err)
+	}
+
+	return &Activities{
+		tf: tf,
+	}, nil
 }
