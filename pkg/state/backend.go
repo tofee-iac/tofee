@@ -133,7 +133,8 @@ func (s *StateBackend) deleteState(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if err := handler.Get(r.Context(), nil); err != nil {
+	var deleted bool
+	if err := handler.Get(r.Context(), &deleted); err != nil {
 		(&ErrorResponse{
 			StatusCode: http.StatusInternalServerError,
 			Message:    "Error deleting state",
@@ -142,16 +143,112 @@ func (s *StateBackend) deleteState(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	if !deleted {
+		(&ErrorResponse{
+			StatusCode: http.StatusConflict,
+			Message:    "Cannot delete state while a lock is held",
+		}).Response(w)
+		return
+	}
+
 	w.WriteHeader(http.StatusOK)
 }
 
 func (s *StateBackend) lockState(w http.ResponseWriter, r *http.Request) {
-	// TODO: Decode lock information and acquire through a workflow Update.
-	// Return 200 on success, or 409/423 with the existing lock information.
-	(&ErrorResponse{
-		StatusCode: http.StatusNotImplemented,
-		Message:    "Not implemented",
-	}).Response(w)
+	workspace := r.PathValue("workspace")
+
+	defer func() {
+		if err := r.Body.Close(); err != nil {
+			log.Warn().Err(err).Msg("Error cleaning up body close")
+		}
+	}()
+
+	lockInfo, err := io.ReadAll(r.Body)
+	if err != nil {
+		(&ErrorResponse{
+			StatusCode: http.StatusBadRequest,
+			Message:    "Cannot read lock information",
+			Error:      err,
+		}).Response(w)
+		return
+	}
+
+	var request workflows.LockRequest
+	if err := json.Unmarshal(lockInfo, &request); err != nil {
+		(&ErrorResponse{
+			StatusCode: http.StatusBadRequest,
+			Message:    "Invalid lock information",
+			Error:      err,
+		}).Response(w)
+		return
+	}
+
+	if request.ID == "" {
+		(&ErrorResponse{
+			StatusCode: http.StatusBadRequest,
+			Message:    "Lock ID is required",
+		}).Response(w)
+		return
+	}
+
+	handler, err := s.temporalClient.UpdateWorkflow(
+		r.Context(),
+		client.UpdateWorkflowOptions{
+			WorkflowID:   workspace,
+			UpdateName:   workflows.StackWorkflowLockStateUpdate,
+			WaitForStage: client.WorkflowUpdateStageCompleted,
+			Args:         []any{request},
+		},
+	)
+	if err != nil {
+		if _, ok := errors.AsType[*serviceerror.NotFound](err); ok {
+			(&ErrorResponse{
+				StatusCode: http.StatusNotFound,
+				Message:    ErrWorkspaceNotFound,
+			}).Response(w)
+			return
+		}
+
+		(&ErrorResponse{
+			StatusCode: http.StatusInternalServerError,
+			Message:    "Cannot acquire state lock",
+			Error:      err,
+		}).Response(w)
+		return
+	}
+
+	var result workflows.LockResult
+	if err := handler.Get(r.Context(), &result); err != nil {
+		(&ErrorResponse{
+			StatusCode: http.StatusInternalServerError,
+			Message:    "Error acquiring state lock",
+			Error:      err,
+		}).Response(w)
+		return
+	}
+
+	if result.Acquired {
+		w.WriteHeader(http.StatusOK)
+		return
+	}
+
+	if result.ExistingLock == nil || result.ExistingLock.ID == "" {
+		(&ErrorResponse{
+			StatusCode: http.StatusInternalServerError,
+			Message:    "Missing or invalid existing lock information",
+		}).Response(w)
+		return
+	}
+
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(http.StatusLocked)
+
+	if err := json.NewEncoder(w).Encode(result.ExistingLock); err != nil {
+		log.Error().
+			Err(err).
+			Str("workspace", workspace).
+			Msg("Failed to write lock conflict response")
+	}
 }
 
 func (s *StateBackend) readState(w http.ResponseWriter, r *http.Request) {
@@ -220,12 +317,87 @@ func (s *StateBackend) readState(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *StateBackend) unlockState(w http.ResponseWriter, r *http.Request) {
-	// TODO: Decode lock information and release the matching lock
-	// through a workflow Update.
-	(&ErrorResponse{
-		StatusCode: http.StatusNotImplemented,
-		Message:    "Not implemented",
-	}).Response(w)
+	workspace := r.PathValue("workspace")
+
+	defer func() {
+		if err := r.Body.Close(); err != nil {
+			log.Warn().Err(err).Msg("Error cleaning up body close")
+		}
+	}()
+
+	lockInfo, err := io.ReadAll(r.Body)
+	if err != nil {
+		(&ErrorResponse{
+			StatusCode: http.StatusBadRequest,
+			Message:    "Cannot read lock information",
+			Error:      err,
+		}).Response(w)
+		return
+	}
+
+	var request workflows.LockRequest
+	if err := json.Unmarshal(lockInfo, &request); err != nil {
+		(&ErrorResponse{
+			StatusCode: http.StatusBadRequest,
+			Message:    "Invalid lock information",
+			Error:      err,
+		}).Response(w)
+		return
+	}
+
+	if request.ID == "" {
+		(&ErrorResponse{
+			StatusCode: http.StatusBadRequest,
+			Message:    "Lock ID is required",
+		}).Response(w)
+		return
+	}
+
+	handler, err := s.temporalClient.UpdateWorkflow(
+		r.Context(),
+		client.UpdateWorkflowOptions{
+			WorkflowID:   workspace,
+			UpdateName:   workflows.StackWorkflowUnlockStateUpdate,
+			WaitForStage: client.WorkflowUpdateStageCompleted,
+			Args:         []any{request},
+		},
+	)
+	if err != nil {
+		if _, ok := errors.AsType[*serviceerror.NotFound](err); ok {
+			(&ErrorResponse{
+				StatusCode: http.StatusNotFound,
+				Message:    ErrWorkspaceNotFound,
+			}).Response(w)
+			return
+		}
+
+		(&ErrorResponse{
+			StatusCode: http.StatusInternalServerError,
+			Message:    "Cannot release state lock",
+			Error:      err,
+		}).Response(w)
+		return
+	}
+
+	var result workflows.UnlockResult
+	if err := handler.Get(r.Context(), &result); err != nil {
+		(&ErrorResponse{
+			StatusCode: http.StatusInternalServerError,
+			Message:    "Error releasing state lock",
+			Error:      err,
+		}).Response(w)
+		return
+	}
+
+	if !result.Released {
+		(&ErrorResponse{
+			StatusCode: http.StatusConflict,
+			Message:    "Lock ID does not match the current state lock",
+		}).Response(w)
+		return
+	}
+
+	w.WriteHeader(http.StatusOK)
 }
 
 func (s *StateBackend) writeState(w http.ResponseWriter, r *http.Request) {
@@ -256,24 +428,20 @@ func (s *StateBackend) writeState(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// TODO: Pass lockID to the Update and validate it atomically
-	// with the state mutation inside the workflow.
-	_ = lockID
-
 	handler, err := s.temporalClient.UpdateWorkflow(
 		r.Context(),
 		client.UpdateWorkflowOptions{
 			WorkflowID:   workspace,
 			UpdateName:   workflows.StackWorkflowWriteStateUpdate,
 			WaitForStage: client.WorkflowUpdateStageAccepted,
-			Args:         []any{state},
+			Args:         []any{state, lockID},
 		},
 	)
 	if err != nil {
 		if _, ok := errors.AsType[*serviceerror.NotFound](err); ok {
 			(&ErrorResponse{
 				StatusCode: http.StatusNotFound,
-				Message:    "Workspace not found",
+				Message:    ErrWorkspaceNotFound,
 			}).Response(w)
 			return
 		}
@@ -286,8 +454,8 @@ func (s *StateBackend) writeState(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// Wait for persistence to complete without decoding a return value.
-	if err := handler.Get(r.Context(), nil); err != nil {
+	var written bool
+	if err := handler.Get(r.Context(), &written); err != nil {
 		if _, ok := errors.AsType[*serviceerror.NotFound](err); ok {
 			(&ErrorResponse{
 				StatusCode: http.StatusNotFound,
@@ -300,6 +468,14 @@ func (s *StateBackend) writeState(w http.ResponseWriter, r *http.Request) {
 			StatusCode: http.StatusInternalServerError,
 			Message:    "Error persisting state",
 			Error:      err,
+		}).Response(w)
+		return
+	}
+
+	if !written {
+		(&ErrorResponse{
+			StatusCode: http.StatusConflict,
+			Message:    "State write rejected: lock is missing or does not match",
 		}).Response(w)
 		return
 	}

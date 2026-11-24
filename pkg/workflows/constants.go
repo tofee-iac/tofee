@@ -35,6 +35,8 @@ const (
 	StackWorkflowDeleteStateUpdate = "deleteState"
 	StackWorkflowPlanUpdate        = "planUpdate"
 	StackWorkflowWriteStateUpdate  = "writeState"
+	StackWorkflowLockStateUpdate   = "lockUpdate"
+	StackWorkflowUnlockStateUpdate = "unlockUpdate"
 
 	StackWorkflowReadStateQuery = "readState"
 )
