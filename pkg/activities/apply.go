@@ -20,7 +20,6 @@ import (
 	"context"
 	"os"
 
-	"github.com/toforal/toforal/pkg/tofu"
 	"go.temporal.io/sdk/activity"
 )
 
@@ -35,7 +34,7 @@ func (a *Activities) Apply(ctx context.Context, input *ApplyInput) error {
 	logger := activity.GetLogger(ctx)
 	logger.Info("Applying workspace")
 
-	if err := tofu.Apply(ctx, input.Dir, os.Stdout, os.Stderr); err != nil {
+	if err := a.tf.Apply(ctx, input.Dir, os.Stdout, os.Stderr); err != nil {
 		logger.Error("Error initialising workspace", "error", err)
 		return err
 	}

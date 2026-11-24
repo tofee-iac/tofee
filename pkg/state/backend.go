@@ -28,6 +28,7 @@ import (
 
 	"github.com/rs/zerolog/log"
 	"github.com/toforal/toforal/pkg/workflows"
+	"go.temporal.io/api/enums/v1"
 	"go.temporal.io/api/serviceerror"
 	"go.temporal.io/sdk/client"
 )
@@ -156,7 +157,11 @@ func (s *StateBackend) lockState(w http.ResponseWriter, r *http.Request) {
 func (s *StateBackend) readState(w http.ResponseWriter, r *http.Request) {
 	workspace := r.PathValue("workspace")
 
-	handler, err := s.temporalClient.QueryWorkflow(r.Context(), workspace, "", workflows.StackWorkflowReadStateQuery)
+	response, err := s.temporalClient.QueryWorkflowWithOptions(r.Context(), &client.QueryWorkflowWithOptionsRequest{
+		WorkflowID:           workspace,
+		QueryType:            workflows.StackWorkflowReadStateQuery,
+		QueryRejectCondition: enums.QUERY_REJECT_CONDITION_NOT_OPEN,
+	})
 	if err != nil {
 		if _, ok := errors.AsType[*serviceerror.NotFound](err); ok {
 			(&ErrorResponse{
@@ -173,6 +178,18 @@ func (s *StateBackend) readState(w http.ResponseWriter, r *http.Request) {
 		}).Response(w)
 		return
 	}
+	if rejected := response.QueryRejected; rejected != nil {
+		(&ErrorResponse{
+			StatusCode: http.StatusNotFound,
+			Message: fmt.Sprintf(
+				"Workspace workflow is not running: %s",
+				rejected.GetStatus(),
+			),
+		}).Response(w)
+		return
+	}
+
+	handler := response.QueryResult
 
 	var state []byte
 	if err := handler.Get(&state); err != nil {
