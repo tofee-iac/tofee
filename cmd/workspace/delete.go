@@ -52,12 +52,13 @@ func newDeleteCmd(temporalOpts *temporal.TemporalOpts) *cobra.Command {
 
 			updateOptions := client.UpdateWorkflowOptions{
 				UpdateName:   workflows.StackWorkflowDeleteUpdate,
-				WaitForStage: client.WorkflowUpdateStageCompleted,
+				WaitForStage: client.WorkflowUpdateStageAccepted,
 			}
 
 			startWorkflowOp := c.NewWithStartWorkflowOperation(
 				workflows.StackStartWorkflowOptions(workspaceName),
 				workflows.StackWorkflow,
+				nil,
 			)
 			if _, err := c.UpdateWithStartWorkflow(cmd.Context(), client.UpdateWithStartWorkflowOptions{
 				StartWorkflowOperation: startWorkflowOp,
