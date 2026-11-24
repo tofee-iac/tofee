@@ -35,8 +35,8 @@ type Output struct {
 	Stderr bytes.Buffer
 }
 
-func (t *Tofu) Apply(ctx context.Context, workingDir string, stdout, stderr io.Writer) error {
-	_, err := t.tofuCmd(ctx, stdout, stderr, "-chdir", workingDir, "apply", "-auto-approve")
+func (t *Tofu) Apply(ctx context.Context, workspace, workingDir string, stdout, stderr io.Writer) error {
+	_, err := t.tofuCmd(ctx, workspace, stdout, stderr, "-chdir", workingDir, "apply", "-auto-approve")
 	if err != nil {
 		return fmt.Errorf("error initialising tofu: %w", err)
 	}
@@ -44,8 +44,8 @@ func (t *Tofu) Apply(ctx context.Context, workingDir string, stdout, stderr io.W
 	return nil
 }
 
-func (t *Tofu) Init(ctx context.Context, workingDir string, stdout, stderr io.Writer) error {
-	_, err := t.tofuCmd(ctx, stdout, stderr, "-chdir", workingDir, "init")
+func (t *Tofu) Init(ctx context.Context, workspace, workingDir string, stdout, stderr io.Writer) error {
+	_, err := t.tofuCmd(ctx, workspace, stdout, stderr, "-chdir", workingDir, "init")
 	if err != nil {
 		return fmt.Errorf("error initialising tofu: %w", err)
 	}
@@ -54,7 +54,7 @@ func (t *Tofu) Init(ctx context.Context, workingDir string, stdout, stderr io.Wr
 }
 
 func (t *Tofu) Version(ctx context.Context) (string, error) {
-	output, err := t.tofuCmd(ctx, nil, nil, "version", "-json")
+	output, err := t.tofuCmd(ctx, "", nil, nil, "version", "-json")
 	if err != nil {
 		return "", fmt.Errorf("error getting tofu version: %w", err)
 	}
@@ -82,7 +82,7 @@ func (t *Tofu) captureAndStream(buffer, stream io.Writer) io.Writer {
 	return io.MultiWriter(buffer, stream)
 }
 
-func (t *Tofu) tofuCmd(ctx context.Context, stdout, stderr io.Writer, args ...string) (*Output, error) {
+func (t *Tofu) tofuCmd(ctx context.Context, workspace string, stdout, stderr io.Writer, args ...string) (*Output, error) {
 	path, err := exec.LookPath("tofu")
 	if err != nil {
 		return nil, fmt.Errorf("OpenTofu executable not found: %w", err)
@@ -95,7 +95,17 @@ func (t *Tofu) tofuCmd(ctx context.Context, stdout, stderr io.Writer, args ...st
 
 	cmd := exec.CommandContext(ctx, path, args...)
 
-	cmd.Env = append(os.Environ(), fmt.Sprintf("TF_HTTP_ADDRESS=%s/state/default", t.backendAddress))
+	backendURL := fmt.Sprintf("%s/state/%s", t.backendAddress, workspace)
+
+	cmd.Env = append(
+		os.Environ(),
+		"TF_HTTP_UPDATE_METHOD=POST",
+		fmt.Sprintf("TF_HTTP_ADDRESS=%s", backendURL),
+		"TF_HTTP_LOCK_METHOD=LOCK",
+		fmt.Sprintf("TF_HTTP_LOCK_ADDRESS=%s", backendURL),
+		"TF_HTTP_UNLOCK_METHOD=UNLOCK",
+		fmt.Sprintf("TF_HTTP_UNLOCK_ADDRESS=%s", backendURL),
+	)
 
 	cmd.Stdout = t.captureAndStream(&output.Stdout, stdout)
 	cmd.Stderr = t.captureAndStream(&output.Stderr, stderr)
