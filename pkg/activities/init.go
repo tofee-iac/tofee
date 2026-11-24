@@ -24,14 +24,15 @@ import (
 )
 
 type InitInput struct {
-	Dir string `json:"directory"`
+	Dir           string `json:"directory"`
+	WorkspaceName string `json:"workspaceName"`
 }
 
 func (a *Activities) Init(ctx context.Context, input *InitInput) error {
 	logger := activity.GetLogger(ctx)
 	logger.Info("Initialising workspace", "directory", input.Dir)
 
-	if err := a.tf.Init(ctx, input.Dir, os.Stdout, os.Stderr); err != nil {
+	if err := a.tf.Init(ctx, input.WorkspaceName, input.Dir, os.Stdout, os.Stderr); err != nil {
 		logger.Error("Error initialising workspace", "error", err)
 		return err
 	}

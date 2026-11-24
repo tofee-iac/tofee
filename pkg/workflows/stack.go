@@ -28,10 +28,30 @@ import (
 )
 
 type stackState struct {
-	ApplyInProgress        bool   `json:"applyInProgress"`
-	DeleteRequested        bool   `json:"deleteRequested"`
-	ContinueAsNewRequested bool   `json:"continueAsNewRequested,omitempty"`
-	State                  []byte `json:"tfState"`
+	ApplyInProgress        bool         `json:"applyInProgress"`
+	DeleteRequested        bool         `json:"deleteRequested"`
+	ContinueAsNewRequested bool         `json:"continueAsNewRequested,omitempty"`
+	LockInfo               *LockRequest `json:"tfLock"`
+	State                  []byte       `json:"tfState"`
+}
+
+type LockRequest struct {
+	ID        string    `json:"ID"`
+	Operation string    `json:"Operation"`
+	Info      string    `json:"Info"`
+	Who       string    `json:"Who"`
+	Version   string    `json:"Version"`
+	Created   time.Time `json:"Created"`
+	Path      string    `json:"Path"`
+}
+
+type LockResult struct {
+	Acquired     bool         `json:"acquired"`
+	ExistingLock *LockRequest `json:"existingLock"`
+}
+
+type UnlockResult struct {
+	Released bool `json:"released"`
 }
 
 type ApplyInput struct {
@@ -199,13 +219,51 @@ func registerStackWorkflowStateListeners(ctx workflow.Context, state *stackState
 	if err := workflow.SetUpdateHandler(
 		ctx,
 		StackWorkflowDeleteStateUpdate,
-		func(_ workflow.Context) error {
+		func(_ workflow.Context) (bool, error) {
+			if state.LockInfo != nil {
+				return false, nil
+			}
+
 			logger.Info("Deleting TF State")
-			state.State = []byte("")
-			return nil
+			state.State = nil
+
+			return true, nil
 		},
 	); err != nil {
 		return fmt.Errorf("error registering delete state handler: %w", err)
+	}
+
+	logger.Debug("Registering lock state listener", "workspace", workspaceName, "runId", runID)
+	if err := workflow.SetUpdateHandlerWithOptions(
+		ctx,
+		StackWorkflowLockStateUpdate,
+		func(_ workflow.Context, lock *LockRequest) (*LockResult, error) {
+			if state.LockInfo != nil {
+				if state.LockInfo.ID == lock.ID {
+					return &LockResult{Acquired: true}, nil
+				}
+
+				return &LockResult{
+					Acquired:     false,
+					ExistingLock: state.LockInfo,
+				}, nil
+			}
+
+			logger.Info("Locking TF state", "lockId", lock.ID)
+			state.LockInfo = lock
+
+			return &LockResult{Acquired: true}, nil
+		},
+		workflow.UpdateHandlerOptions{
+			Validator: func(ctx workflow.Context, lock *LockRequest) error {
+				if lock == nil || lock.ID == "" {
+					return fmt.Errorf("lock id is required")
+				}
+				return nil
+			},
+		},
+	); err != nil {
+		return fmt.Errorf("error registering lock state handler: %w", err)
 	}
 
 	logger.Debug("Registering read state listener", "workspace", workspaceName, "runId", runID)
@@ -219,14 +277,53 @@ func registerStackWorkflowStateListeners(ctx workflow.Context, state *stackState
 		return fmt.Errorf("error registering read state handler: %w", err)
 	}
 
+	logger.Debug("Registering unlock state listener", "workspace", workspaceName, "runId", runID)
+	if err := workflow.SetUpdateHandlerWithOptions(
+		ctx,
+		StackWorkflowUnlockStateUpdate,
+		func(_ workflow.Context, lock *LockRequest) (*UnlockResult, error) {
+			if state.LockInfo == nil {
+				return &UnlockResult{Released: true}, nil
+			}
+
+			if state.LockInfo.ID != lock.ID {
+				return &UnlockResult{Released: false}, nil
+			}
+
+			logger.Info("Unlocking TF state", "lockId", lock.ID)
+			state.LockInfo = nil
+
+			return &UnlockResult{Released: true}, nil
+		},
+		workflow.UpdateHandlerOptions{
+			Validator: func(_ workflow.Context, lock *LockRequest) error {
+				if lock == nil || lock.ID == "" {
+					return fmt.Errorf("lock ID is required")
+				}
+				return nil
+			},
+		},
+	); err != nil {
+		return fmt.Errorf("error registering unlock state handler: %w", err)
+	}
+
 	logger.Debug("Registering write state listener", "workspace", workspaceName, "runId", runID)
 	if err := workflow.SetUpdateHandlerWithOptions(
 		ctx,
 		StackWorkflowWriteStateUpdate,
-		func(ctx workflow.Context, newState []byte) ([]byte, error) {
+		func(_ workflow.Context, newState []byte, lockID string) (bool, error) {
+			if state.LockInfo == nil {
+				if lockID != "" {
+					return false, nil
+				}
+			} else if state.LockInfo.ID != lockID {
+				return false, nil
+			}
+
 			logger.Info("Updating TF State")
 			state.State = newState
-			return newState, nil
+
+			return true, nil
 		},
 		workflow.UpdateHandlerOptions{},
 	); err != nil {
@@ -253,7 +350,7 @@ func stackWorkflowApplyUpdateHandler(ctx workflow.Context, state *stackState, in
 	}()
 
 	ctx = workflow.WithActivityOptions(ctx, workflow.ActivityOptions{
-		StartToCloseTimeout: time.Minute,
+		StartToCloseTimeout: time.Hour,
 		RetryPolicy: &temporal.RetryPolicy{
 			InitialInterval:    time.Second,
 			BackoffCoefficient: 2.0,
@@ -278,7 +375,10 @@ func stackWorkflowApplyUpdateHandler(ctx workflow.Context, state *stackState, in
 	if err := workflow.ExecuteActivity(
 		ctx,
 		a.Init,
-		activities.InitInput{Dir: cloneResult.Dir},
+		activities.InitInput{
+			Dir:           cloneResult.Dir,
+			WorkspaceName: workspaceName,
+		},
 	).Get(ctx, nil); err != nil {
 		logger.Error("Error executing init activity", "error", err)
 		return nil, err
