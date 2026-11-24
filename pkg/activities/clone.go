@@ -18,10 +18,16 @@ package activities
 
 import (
 	"context"
+	_ "embed"
+	"fmt"
 	"os"
+	"path/filepath"
 
 	"go.temporal.io/sdk/activity"
 )
+
+//go:embed toforal_override.tf
+var backendOverride []byte
 
 type CloneInput struct {
 	FilePath string `json:"filePath"`
@@ -50,5 +56,49 @@ func (a *Activities) Clone(ctx context.Context, input *CloneInput) (*CloneResult
 		return nil, err
 	}
 
+	overridePath, err := a.backendOverridePath(target)
+	if err != nil {
+		logger.Error("Error choosing backend override filename", "error", err)
+		return nil, err
+	}
+
+	if err := os.WriteFile(overridePath, backendOverride, 0o600); err != nil {
+		logger.Error("Error writing backend override", "path", overridePath, "error", err)
+		return nil, err
+	}
+
 	return result, nil
+}
+
+func (a *Activities) backendOverridePath(dir string) (string, error) {
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return "", fmt.Errorf("read workspace directory: %w", err)
+	}
+
+	// ReadDir returns entries sorted by filename.
+	var last string
+	for _, entry := range entries {
+		if !entry.IsDir() {
+			last = entry.Name()
+		}
+	}
+
+	name := "toforal_override.tf"
+
+	for attempts := 0; attempts <= len(last); attempts++ {
+		if name > last {
+			return filepath.Join(dir, name), nil
+		}
+
+		if attempts == 0 {
+			name = "_" + name
+		}
+		name = "z" + name
+	}
+
+	return "", fmt.Errorf(
+		"cannot sort backend override after %q using a z prefix",
+		last,
+	)
 }

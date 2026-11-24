@@ -22,16 +22,21 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"os"
 	"os/exec"
 )
+
+type Tofu struct {
+	backendAddress string
+}
 
 type Output struct {
 	Stdout bytes.Buffer
 	Stderr bytes.Buffer
 }
 
-func Apply(ctx context.Context, workingDir string, stdout, stderr io.Writer) error {
-	_, err := tofuCmd(ctx, stdout, stderr, "-chdir", workingDir, "apply", "-auto-approve")
+func (t *Tofu) Apply(ctx context.Context, workingDir string, stdout, stderr io.Writer) error {
+	_, err := t.tofuCmd(ctx, stdout, stderr, "-chdir", workingDir, "apply", "-auto-approve")
 	if err != nil {
 		return fmt.Errorf("error initialising tofu: %w", err)
 	}
@@ -39,8 +44,8 @@ func Apply(ctx context.Context, workingDir string, stdout, stderr io.Writer) err
 	return nil
 }
 
-func Init(ctx context.Context, workingDir string, stdout, stderr io.Writer) error {
-	_, err := tofuCmd(ctx, stdout, stderr, "-chdir", workingDir, "init")
+func (t *Tofu) Init(ctx context.Context, workingDir string, stdout, stderr io.Writer) error {
+	_, err := t.tofuCmd(ctx, stdout, stderr, "-chdir", workingDir, "init")
 	if err != nil {
 		return fmt.Errorf("error initialising tofu: %w", err)
 	}
@@ -48,8 +53,8 @@ func Init(ctx context.Context, workingDir string, stdout, stderr io.Writer) erro
 	return nil
 }
 
-func Version(ctx context.Context) (string, error) {
-	output, err := tofuCmd(ctx, nil, nil, "version", "-json")
+func (t *Tofu) Version(ctx context.Context) (string, error) {
+	output, err := t.tofuCmd(ctx, nil, nil, "version", "-json")
 	if err != nil {
 		return "", fmt.Errorf("error getting tofu version: %w", err)
 	}
@@ -69,7 +74,7 @@ func Version(ctx context.Context) (string, error) {
 	return result.Version, nil
 }
 
-func captureAndStream(buffer, stream io.Writer) io.Writer {
+func (t *Tofu) captureAndStream(buffer, stream io.Writer) io.Writer {
 	if stream == nil {
 		return buffer
 	}
@@ -77,7 +82,7 @@ func captureAndStream(buffer, stream io.Writer) io.Writer {
 	return io.MultiWriter(buffer, stream)
 }
 
-func tofuCmd(ctx context.Context, stdout, stderr io.Writer, args ...string) (*Output, error) {
+func (t *Tofu) tofuCmd(ctx context.Context, stdout, stderr io.Writer, args ...string) (*Output, error) {
 	path, err := exec.LookPath("tofu")
 	if err != nil {
 		return nil, fmt.Errorf("OpenTofu executable not found: %w", err)
@@ -89,8 +94,11 @@ func tofuCmd(ctx context.Context, stdout, stderr io.Writer, args ...string) (*Ou
 	}
 
 	cmd := exec.CommandContext(ctx, path, args...)
-	cmd.Stdout = captureAndStream(&output.Stdout, stdout)
-	cmd.Stderr = captureAndStream(&output.Stderr, stderr)
+
+	cmd.Env = append(os.Environ(), fmt.Sprintf("TF_HTTP_ADDRESS=%s/state/default", t.backendAddress))
+
+	cmd.Stdout = t.captureAndStream(&output.Stdout, stdout)
+	cmd.Stderr = t.captureAndStream(&output.Stderr, stderr)
 
 	err = cmd.Run()
 	if err != nil {
@@ -98,4 +106,20 @@ func tofuCmd(ctx context.Context, stdout, stderr io.Writer, args ...string) (*Ou
 	}
 
 	return output, err
+}
+
+func New(backendAddress string) (*Tofu, error) {
+	if backendAddress == "" {
+		return nil, fmt.Errorf("backendAddress is a required field")
+	}
+
+	return &Tofu{
+		backendAddress: backendAddress,
+	}, nil
+}
+
+func Version(ctx context.Context) (string, error) {
+	t := &Tofu{}
+
+	return t.Version(ctx)
 }
