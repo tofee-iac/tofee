@@ -1,5 +1,5 @@
 /*
- * Copyright 2026 Toforal authors <https://github.com/toforal/toforal/graphs/contributors>
+ * Copyright 2026 Tofee authors <https://github.com/tofee-iac/tofee/graphs/contributors>
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -25,10 +25,10 @@ import (
 	"github.com/rs/zerolog/log"
 	"github.com/spf13/cobra"
 	"github.com/spf13/viper"
-	"github.com/toforal/toforal/pkg/activities"
-	"github.com/toforal/toforal/pkg/errors"
-	"github.com/toforal/toforal/pkg/state"
-	"github.com/toforal/toforal/pkg/workflows"
+	"github.com/tofee-iac/tofee/pkg/activities"
+	"github.com/tofee-iac/tofee/pkg/errors"
+	"github.com/tofee-iac/tofee/pkg/state"
+	"github.com/tofee-iac/tofee/pkg/workflows"
 	temporal "github.com/zigflow/helpers"
 	"go.temporal.io/sdk/contrib/sysinfo"
 	"go.temporal.io/sdk/worker"
@@ -135,7 +135,7 @@ func newRunCmd(temporalOpts *temporal.TemporalOpts) *cobra.Command {
 
 	cmd := &cobra.Command{
 		Use:   "run",
-		Short: "Run a Toforal project",
+		Short: "Run a Tofee project",
 		RunE:  runCmd(&opts, temporalOpts),
 	}
 

@@ -1,5 +1,5 @@
 /*
- * Copyright 2026 Toforal authors <https://github.com/toforal/toforal/graphs/contributors>
+ * Copyright 2026 Tofee authors <https://github.com/tofee-iac/tofee/graphs/contributors>
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -24,8 +24,8 @@ import (
 	"github.com/rs/zerolog/log"
 	"github.com/spf13/cobra"
 	"github.com/spf13/viper"
-	"github.com/toforal/toforal/cmd/workspace"
-	"github.com/toforal/toforal/pkg/logging"
+	"github.com/tofee-iac/tofee/cmd/workspace"
+	"github.com/tofee-iac/tofee/pkg/logging"
 	temporal "github.com/zigflow/helpers"
 )
 
@@ -40,7 +40,7 @@ func newRootCmd() *cobra.Command {
 	var runCommand *cobra.Command
 
 	rootCmd := &cobra.Command{
-		Use:           "Toforal",
+		Use:           "tofee",
 		Short:         "Durable infrastructure as code",
 		SilenceUsage:  true,
 		SilenceErrors: true,

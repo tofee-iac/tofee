@@ -1,5 +1,5 @@
 /*
- * Copyright 2026 Toforal authors <https://github.com/toforal/toforal/graphs/contributors>
+ * Copyright 2026 Tofee authors <https://github.com/tofee-iac/tofee/graphs/contributors>
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -27,7 +27,7 @@ import (
 	"time"
 
 	"github.com/rs/zerolog/log"
-	"github.com/toforal/toforal/pkg/workflows"
+	"github.com/tofee-iac/tofee/pkg/workflows"
 	"go.temporal.io/api/enums/v1"
 	"go.temporal.io/api/serviceerror"
 	"go.temporal.io/sdk/client"
