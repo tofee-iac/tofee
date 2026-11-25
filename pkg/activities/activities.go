@@ -23,16 +23,18 @@ import (
 )
 
 type Activities struct {
-	tf *tofu.Tofu
+	tf     *tofu.Tofu
+	tmpDir string
 }
 
-func NewActivities(backendAddress string) (*Activities, error) {
+func NewActivities(backendAddress, tmpDir string) (*Activities, error) {
 	tf, err := tofu.New(backendAddress)
 	if err != nil {
 		return nil, fmt.Errorf("error create tofu instance: %w", err)
 	}
 
 	return &Activities{
-		tf: tf,
+		tf:     tf,
+		tmpDir: tmpDir,
 	}, nil
 }
