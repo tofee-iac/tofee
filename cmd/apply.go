@@ -80,7 +80,7 @@ func newApplyCmd(temporalOpts *temporal.TemporalOpts) *cobra.Command {
 					},
 				},
 				UpdateName:   workflows.StackWorkflowApplyUpdate,
-				WaitForStage: client.WorkflowUpdateStageCompleted,
+				WaitForStage: client.WorkflowUpdateStageAccepted,
 			}
 
 			startWorkflowOp := c.NewWithStartWorkflowOperation(
