@@ -1,4 +1,4 @@
-module github.com/toforal/toforal
+module github.com/tofee-iac/tofee
 
 go 1.27.3
 

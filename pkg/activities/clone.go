@@ -1,5 +1,5 @@
 /*
- * Copyright 2026 Toforal authors <https://github.com/toforal/toforal/graphs/contributors>
+ * Copyright 2026 Tofee authors <https://github.com/tofee-iac/tofee/graphs/contributors>
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -26,7 +26,7 @@ import (
 	"go.temporal.io/sdk/activity"
 )
 
-//go:embed toforal_override.tf
+//go:embed tofee_override.tf
 var backendOverride []byte
 
 type CloneInput struct {
@@ -42,7 +42,7 @@ func (a *Activities) Clone(ctx context.Context, input *CloneInput) (*CloneResult
 	logger.Info("Cloning workspace", "filePath", input.FilePath)
 
 	logger.Debug("Creating temporary directory")
-	target, err := os.MkdirTemp("", "toforal")
+	target, err := os.MkdirTemp("", "tofee")
 	if err != nil {
 		logger.Error("Error creating temporary directory", "error", err)
 		return nil, err
@@ -84,7 +84,7 @@ func (a *Activities) backendOverridePath(dir string) (string, error) {
 		}
 	}
 
-	name := "toforal_override.tf"
+	name := "tofee_override.tf"
 
 	for attempts := 0; attempts <= len(last); attempts++ {
 		if name > last {

@@ -17,10 +17,10 @@
     }
   },
   "postCreateCommand": {
-    "bootstrap": "ln -s $PWD/.cobra.yaml $HOME/.cobra.yaml && if [ ! -f \"go.mod\" ]; then go mod init \"github.com/toforal/toforal\"; fi && if [ ! -f \"main.go\" ]; then cobra-cli init && go mod tidy; fi"
+    "bootstrap": "ln -s $PWD/.cobra.yaml $HOME/.cobra.yaml && if [ ! -f \"go.mod\" ]; then go mod init \"github.com/tofee-iac/tofee\"; fi && if [ ! -f \"main.go\" ]; then cobra-cli init && go mod tidy; fi"
   },
   "containerEnv": {
-    "GIT_REPO": "github.com/toforal/toforal"
+    "GIT_REPO": "github.com/tofee-iac/tofee"
   },
   "forwardPorts": [
     4500,

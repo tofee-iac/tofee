@@ -1,7 +1,7 @@
 header:
   license:
     spdx-id: Apache-2.0
-    copyright-owner: "Toforal authors <https://github.com/toforal/toforal/graphs/contributors>"
+    copyright-owner: "Tofee authors <https://github.com/tofee-iac/tofee/graphs/contributors>"
     copyright-year: 2026
   paths-ignore:
     - "**/dist"

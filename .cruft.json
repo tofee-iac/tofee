@@ -4,10 +4,10 @@
   "checkout": "main",
   "context": {
     "cookiecutter": {
-      "project_name": "toforal",
+      "project_name": "tofee",
       "description": "Durable infrastructure as code",
-      "author": "Toforal authors <https://github.com/toforal/toforal/graphs/contributors>",
-      "repo": "github.com/toforal/toforal",
+      "author": "Tofee authors <https://github.com/tofee-iac/tofee/graphs/contributors>",
+      "repo": "github.com/tofee-iac/tofee",
       "use_viper": false,
       "_template": "https://github.com/mrsimonemms/new",
       "_commit": "d1475185875f95f866bfdc9802236a2df5608ec7"
