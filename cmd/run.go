@@ -19,6 +19,7 @@ package cmd
 import (
 	"context"
 	"fmt"
+	"os"
 	"time"
 
 	gh "github.com/mrsimonemms/golang-helpers"
@@ -36,6 +37,7 @@ import (
 
 type runCmdOpts struct {
 	BackendPort int
+	TmpDir      string
 }
 
 func runCmd(opts *runCmdOpts, temporalOpts *temporal.TemporalOpts) func(cmd *cobra.Command, args []string) error {
@@ -95,7 +97,7 @@ func runCmd(opts *runCmdOpts, temporalOpts *temporal.TemporalOpts) func(cmd *cob
 		log.Debug().Msg("Registering workflows")
 		w.RegisterWorkflow(workflows.StackWorkflow)
 
-		acts, err := activities.NewActivities(backend.Address)
+		acts, err := activities.NewActivities(backend.Address, opts.TmpDir)
 		if err != nil {
 			return gh.FatalError{
 				Cause: err,
@@ -142,7 +144,13 @@ func newRunCmd(temporalOpts *temporal.TemporalOpts) *cobra.Command {
 	viper.SetDefault("backend_port", 0)
 	cmd.Flags().IntVarP(
 		&opts.BackendPort, "backend-port", "p",
-		viper.GetInt("backend_port"), "Port to use for the backend state server. Use 0 to randomly assign a free port",
+		viper.GetInt("backend_port"), "Port to use for the backend state server. Use 0 to randomly assign a free port.",
+	)
+
+	viper.SetDefault("tmp_dir", os.TempDir())
+	cmd.Flags().StringVarP(
+		&opts.TmpDir, "tmp-dir", "d",
+		viper.GetString("tmp_dir"), "Location of temporary directory to store cloned data. This should be a shared volume across all Workers.",
 	)
 
 	return cmd

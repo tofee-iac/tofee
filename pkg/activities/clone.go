@@ -41,8 +41,15 @@ func (a *Activities) Clone(ctx context.Context, input *CloneInput) (*CloneResult
 	logger := activity.GetLogger(ctx)
 	logger.Info("Cloning workspace", "filePath", input.FilePath)
 
+	logger.Debug("Creating parent directory", "path", a.tmpDir)
+	parent := filepath.Join(a.tmpDir, "tofee")
+	if err := os.MkdirAll(parent, 0o755); err != nil {
+		logger.Error("Error creating parent directory", "error", err)
+		return nil, err
+	}
+
 	logger.Debug("Creating temporary directory")
-	target, err := os.MkdirTemp("", "tofee")
+	target, err := os.MkdirTemp(parent, "clone-*")
 	if err != nil {
 		logger.Error("Error creating temporary directory", "error", err)
 		return nil, err
