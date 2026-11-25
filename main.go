@@ -1,5 +1,5 @@
 /*
-Copyright © 2026 Toforal authors <https://github.com/toforal/toforal/graphs/contributors>
+Copyright © 2026 Tofee authors <https://github.com/tofee-iac/tofee/graphs/contributors>
 
 Licensed under the Apache License, Version 2.0 (the "License");
 you may not use this file except in compliance with the License.
@@ -15,7 +15,7 @@ limitations under the License.
 */
 package main
 
-import "github.com/toforal/toforal/cmd"
+import "github.com/tofee-iac/tofee/cmd"
 
 func main() {
 	cmd.Execute()

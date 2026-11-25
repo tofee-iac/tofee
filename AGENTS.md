@@ -2,7 +2,7 @@
 
 ## Project overview
 
-Toforal is a Go proof of concept for durable infrastructure as code using
+Tofee is a Go proof of concept for durable infrastructure as code using
 OpenTofu and Temporal.
 
 Users provide an OpenTofu configuration source and workspace. A long-running
@@ -36,7 +36,7 @@ Do not delegate to subagents unless explicitly requested.
 ## Product boundaries
 
 - Use Go and the Temporal Go SDK.
-- Distribute Toforal as a standalone binary.
+- Distribute Tofee as a standalone binary.
 - Use the user's installed OpenTofu executable.
 - Do not bundle OpenTofu or add a Docker image unless requested.
 - Do not implement an OpenTofu version manager.
@@ -50,10 +50,10 @@ Do not delegate to subagents unless explicitly requested.
 
 ## CLI
 
-The current execution command is `toforal run`. The `version` command reports
-Toforal and OpenTofu version information.
+The current execution command is `tofee run`. The `version` command reports
+Tofee and OpenTofu version information.
 
-There is no `toforal init` command. Initialization is an internal prerequisite
+There is no `tofee init` command. Initialization is an internal prerequisite
 of operations that need it.
 
 The intended `run` behaviour is to:
@@ -291,7 +291,7 @@ Keep `examples/basic` a small, observable infrastructure lifecycle example.
 
 The current example uses the AWS provider against local Floci. Use explicit
 local endpoints and dummy credentials. Keep infrastructure resources separate
-from Toforal's state ownership.
+from Tofee's state ownership.
 
 Use focused tests for meaningful behaviour, especially:
 
