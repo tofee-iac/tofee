@@ -18,8 +18,8 @@ package activities
 
 import (
 	"context"
-	"os"
 
+	"github.com/tofee-iac/tofee/pkg/utils"
 	"go.temporal.io/sdk/activity"
 )
 
@@ -32,7 +32,12 @@ func (a *Activities) Init(ctx context.Context, input *InitInput) error {
 	logger := activity.GetLogger(ctx)
 	logger.Info("Initialising workspace", "directory", input.Dir)
 
-	if err := a.tf.Init(ctx, input.WorkspaceName, input.Dir, os.Stdout, os.Stderr); err != nil {
+	streams, err := utils.NewStreamLogger(ctx)
+	if err != nil {
+		return err
+	}
+
+	if err := a.tf.Init(ctx, input.WorkspaceName, input.Dir, streams.Stdout, streams.Stderr); err != nil {
 		logger.Error("Error initialising workspace", "error", err)
 		return err
 	}

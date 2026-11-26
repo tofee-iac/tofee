@@ -30,12 +30,6 @@ import (
 )
 
 const (
-	CLOSE_STREAM  = "close"
-	STDERR_STREAM = "stderr"
-	STDOUT_STREAM = "stdout"
-)
-
-const (
 	ErrConvertingStreamPayload = "Error converting stream payload"
 )
 
@@ -65,6 +59,13 @@ readLogs:
 		case utils.CLOSE_STREAM:
 			var updateID string
 			if err := dc.FromPayload(item.Data, &updateID); err != nil {
+				return gh.FatalError{
+					Cause: err,
+					WithParams: func(l *zerolog.Event) *zerolog.Event {
+						return l.Str("stream", utils.CLOSE_STREAM)
+					},
+					Msg: ErrConvertingStreamPayload,
+				}
 			}
 			if updateID == handlerID {
 				log.Trace().
@@ -76,7 +77,7 @@ readLogs:
 			continue
 
 		case utils.STDOUT_STREAM, utils.STDERR_STREAM:
-			var evt map[string]any
+			var evt []byte
 			if err := dc.FromPayload(item.Data, &evt); err != nil {
 				return gh.FatalError{
 					Cause: err,
@@ -89,7 +90,7 @@ readLogs:
 
 			log.Info().
 				Str("streamType", item.Topic).
-				Fields(evt).
+				Bytes("line", evt).
 				Msg("Stream data")
 		}
 	}

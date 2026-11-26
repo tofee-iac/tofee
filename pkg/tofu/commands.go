@@ -105,6 +105,7 @@ func (t *Tofu) tofuCmd(ctx context.Context, workspace string, stdout, stderr io.
 		fmt.Sprintf("TF_HTTP_LOCK_ADDRESS=%s", backendURL),
 		"TF_HTTP_UNLOCK_METHOD=UNLOCK",
 		fmt.Sprintf("TF_HTTP_UNLOCK_ADDRESS=%s", backendURL),
+		"TF_CLI_ARGS=\"-no-colour\"",
 	)
 
 	cmd.Stdout = t.captureAndStream(&output.Stdout, stdout)

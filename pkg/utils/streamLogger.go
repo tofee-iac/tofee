@@ -65,14 +65,14 @@ func NewStreamLogger(ctx context.Context) (*StreamLogger, error) {
 	stderrStream := sc.Topic(STDERR_STREAM)
 
 	s.Stdout = &LineWriter{
-		LogLine: func(line string) {
-			logger.Debug("Stdout data received", "output", line)
+		LogLine: func(line []byte) {
+			logger.Debug("Stdout data received", "output", string(line))
 			stdoutStream.Publish(line, false)
 		},
 	}
 	s.Stderr = &LineWriter{
-		LogLine: func(line string) {
-			logger.Debug("Stderr data received", "output", line)
+		LogLine: func(line []byte) {
+			logger.Debug("Stderr data received", "output", string(line))
 			stderrStream.Publish(line, false)
 		},
 	}

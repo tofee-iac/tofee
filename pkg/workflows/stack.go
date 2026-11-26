@@ -30,12 +30,13 @@ import (
 )
 
 type stackState struct {
-	ApplyInProgress        bool                                 `json:"applyInProgress"`
-	DeleteRequested        bool                                 `json:"deleteRequested"`
-	ContinueAsNewRequested bool                                 `json:"continueAsNewRequested,omitempty"`
-	LockInfo               *LockRequest                         `json:"tfLock"`
-	State                  []byte                               `json:"tfState"`
-	StreamState            *workflowstreams.WorkflowStreamState `json:"stream,omitempty"`
+	ApplyInProgress        bool         `json:"applyInProgress"`
+	DeleteRequested        bool         `json:"deleteRequested"`
+	ContinueAsNewRequested bool         `json:"continueAsNewRequested,omitempty"`
+	LockInfo               *LockRequest `json:"tfLock"`
+	State                  []byte       `json:"tfState"`
+
+	StreamState *workflowstreams.WorkflowStreamState `json:"stream,omitempty"`
 }
 
 type LockRequest struct {
@@ -115,10 +116,14 @@ func StackWorkflow(ctx workflow.Context, state *stackState) error {
 	logger.Info("Continuing as new", "workspace", workspaceName, "runId", runID)
 	state.ContinueAsNewRequested = false
 
-	return stream.NewContinueAsNewError(ctx, StackWorkflow, func(streamState *workflowstreams.WorkflowStreamState) []any {
-		state.StreamState = streamState
-		return []any{state}
-	})
+	return stream.NewContinueAsNewError(
+		ctx,
+		StackWorkflow,
+		func(streamState *workflowstreams.WorkflowStreamState) []any {
+			state.StreamState = streamState
+			return []any{state}
+		},
+	)
 }
 
 func checkChangeCanBeMade(ctx workflow.Context, state *stackState) error {

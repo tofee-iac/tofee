@@ -18,12 +18,11 @@ package utils
 
 import (
 	"bytes"
-	"strings"
 )
 
 type LineWriter struct {
 	buffer  bytes.Buffer
-	LogLine func(string)
+	LogLine func([]byte)
 }
 
 func (w *LineWriter) Write(p []byte) (int, error) {
@@ -36,7 +35,7 @@ func (w *LineWriter) Write(p []byte) (int, error) {
 		}
 
 		line := w.buffer.Next(index + 1)
-		w.LogLine(strings.TrimRight(string(line), "\r\n"))
+		w.LogLine(line)
 	}
 
 	return len(p), nil
@@ -44,7 +43,7 @@ func (w *LineWriter) Write(p []byte) (int, error) {
 
 func (w *LineWriter) Flush() {
 	if w.buffer.Len() > 0 {
-		w.LogLine(w.buffer.String())
+		w.LogLine(w.buffer.Bytes())
 		w.buffer.Reset()
 	}
 }
