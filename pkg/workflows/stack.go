@@ -17,10 +17,14 @@
 package workflows
 
 import (
+	"bytes"
+	"errors"
 	"fmt"
 	"time"
+	"uuid"
 
 	"github.com/tofee-iac/tofee/pkg/activities"
+	"github.com/tofee-iac/tofee/pkg/utils"
 	enumspb "go.temporal.io/api/enums/v1"
 	"go.temporal.io/sdk/client"
 	"go.temporal.io/sdk/temporal"
@@ -28,11 +32,13 @@ import (
 )
 
 type stackState struct {
-	ApplyInProgress        bool         `json:"applyInProgress"`
-	DeleteRequested        bool         `json:"deleteRequested"`
-	ContinueAsNewRequested bool         `json:"continueAsNewRequested,omitempty"`
-	LockInfo               *LockRequest `json:"tfLock"`
-	State                  []byte       `json:"tfState"`
+	ApplyInProgress         bool         `json:"applyInProgress"`
+	ContinueAsNewRequested  bool         `json:"continueAsNewRequested,omitempty"`
+	DeleteRequested         bool         `json:"deleteRequested"`
+	LockInfo                *LockRequest `json:"tfLock"`
+	RevisionID              *uuid.UUID   `json:"revisionId"`
+	State                   []byte       `json:"tfState"`
+	StateChangedDuringApply bool         `json:"stateChangedDuringApply,omitempty"`
 }
 
 type LockRequest struct {
@@ -75,11 +81,18 @@ func StackWorkflow(ctx workflow.Context, state *stackState) error {
 	runID := info.WorkflowExecution.RunID
 
 	if state == nil {
-		state = &stackState{}
+		revisionID, err := utils.UUID(ctx)
+		if err != nil {
+			return fmt.Errorf("error creating revision ID: %w", err)
+		}
+
+		state = &stackState{
+			RevisionID: revisionID,
+		}
 	}
 
 	logger := workflow.GetLogger(ctx)
-	logger.Info("Creating new workspace", "workspace", workspaceName, "runId", runID)
+	logger.Info("Creating new workspace", "workspace", workspaceName, "runId", runID, "revisionId", state.RevisionID)
 
 	// Register listeners to plan/apply/delete changes
 	if err := registerStackWorkflowListeners(ctx, state); err != nil {
@@ -290,7 +303,7 @@ func registerStackWorkflowStateListeners(ctx workflow.Context, state *stackState
 	return nil
 }
 
-func stackWorkflowApplyUpdateHandler(ctx workflow.Context, state *stackState, input *ApplyInput) (*ApplyResult, error) {
+func stackWorkflowApplyUpdateHandler(ctx workflow.Context, state *stackState, input *ApplyInput) (result *ApplyResult, retErr error) {
 	logger := workflow.GetLogger(ctx)
 
 	workspaceName := workflow.GetInfo(ctx).WorkflowExecution.ID
@@ -299,11 +312,30 @@ func stackWorkflowApplyUpdateHandler(ctx workflow.Context, state *stackState, in
 		return nil, err
 	}
 
-	logger.Debug("Starting apply", "status", state.ApplyInProgress)
+	logger.Debug("Starting apply", "status", state.ApplyInProgress, "revisionId", state.RevisionID)
 	state.ApplyInProgress = true
+	state.StateChangedDuringApply = false
+
 	defer func() {
-		logger.Debug("Ending apply", "status", state.ApplyInProgress)
-		state.ApplyInProgress = false
+		// Keep this true until revision processing finishes.
+		defer func() {
+			state.ApplyInProgress = false
+		}()
+
+		if state.StateChangedDuringApply {
+			revisionID, err := utils.UUID(ctx)
+			if err != nil {
+				retErr = errors.Join(retErr, err)
+				return
+			}
+
+			state.RevisionID = revisionID
+			state.StateChangedDuringApply = false
+
+			logger.Info("Workspace revision updated", "revisionId", state.RevisionID)
+		}
+
+		logger.Debug("Ending apply", "status", state.ApplyInProgress, "revisionId", state.RevisionID)
 	}()
 
 	ctx = workflow.WithActivityOptions(ctx, workflow.ActivityOptions{
@@ -437,8 +469,14 @@ func stackWorkflowWriteStateUpdateHandler(ctx workflow.Context, state *stackStat
 		return false, nil
 	}
 
-	logger.Info("Updating TF State")
-	state.State = newState
+	if !bytes.Equal(state.State, newState) {
+		logger.Info("Updating TF State")
+		state.State = newState
+
+		if state.ApplyInProgress {
+			state.StateChangedDuringApply = true
+		}
+	}
 
 	return true, nil
 }
