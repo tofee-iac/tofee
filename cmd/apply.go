@@ -30,6 +30,24 @@ import (
 	"go.temporal.io/sdk/client"
 )
 
+func checkFilePathValid(filePath string) (*string, error) {
+	if filePath == "" {
+		return nil, gh.FatalError{
+			Msg: "File path is required",
+		}
+	}
+
+	absPath, err := filepath.Abs(filePath)
+	if err != nil {
+		return nil, gh.FatalError{
+			Cause: err,
+			Msg:   "Error resolving file path",
+		}
+	}
+
+	return new(absPath), nil
+}
+
 func newApplyCmd(temporalOpts *temporal.TemporalOpts) *cobra.Command {
 	var opts struct {
 		FilePath string
@@ -39,20 +57,12 @@ func newApplyCmd(temporalOpts *temporal.TemporalOpts) *cobra.Command {
 		Use:   "apply",
 		Short: "Creates or updates infrastructure",
 		PreRunE: func(cmd *cobra.Command, args []string) error {
-			if opts.FilePath == "" {
-				return gh.FatalError{
-					Msg: "File path is required",
-				}
+			f, err := checkFilePathValid(opts.FilePath)
+			if err != nil {
+				return err
 			}
 
-			absPath, err := filepath.Abs(opts.FilePath)
-			if err != nil {
-				return gh.FatalError{
-					Cause: err,
-					Msg:   "Error resolving file path",
-				}
-			}
-			opts.FilePath = absPath
+			opts.FilePath = *f
 
 			return nil
 		},

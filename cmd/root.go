@@ -75,6 +75,7 @@ func newRootCmd() *cobra.Command {
 
 	rootCmd.AddCommand(
 		newApplyCmd(temporalOpts),
+		newPlanCmd(temporalOpts),
 		runCommand,
 		newVersionCmd(),
 		workspace.New(temporalOpts),

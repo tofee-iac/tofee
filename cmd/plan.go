@@ -1,0 +1,111 @@
+/*
+ * Copyright 2026 Tofee authors <https://github.com/tofee-iac/tofee/graphs/contributors>
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+package cmd
+
+import (
+	"fmt"
+
+	gh "github.com/mrsimonemms/golang-helpers"
+	"github.com/rs/zerolog/log"
+	"github.com/spf13/cobra"
+	"github.com/spf13/viper"
+	"github.com/tofee-iac/tofee/pkg/errors"
+	"github.com/tofee-iac/tofee/pkg/workflows"
+	temporal "github.com/zigflow/helpers"
+	"go.temporal.io/sdk/client"
+)
+
+func newPlanCmd(temporalOpts *temporal.TemporalOpts) *cobra.Command {
+	var opts struct {
+		FilePath string
+	}
+
+	cmd := &cobra.Command{
+		Use:   "plan",
+		Short: "Generate an execution plan",
+		PreRunE: func(cmd *cobra.Command, args []string) error {
+			f, err := checkFilePathValid(opts.FilePath)
+			if err != nil {
+				return err
+			}
+
+			opts.FilePath = *f
+
+			return nil
+		},
+		RunE: func(cmd *cobra.Command, args []string) error {
+			workspaceName := "default"
+
+			c, err := temporal.NewConnection(
+				append(
+					temporal.ParseCobraOpts(temporalOpts),
+					temporal.WithZerolog(&log.Logger),
+				)...,
+			)
+			if err != nil {
+				return gh.FatalError{
+					Cause: err,
+					Msg:   errors.ErrUnableToCreateClient,
+				}
+			}
+			defer c.Close()
+
+			updateOptions := client.UpdateWorkflowOptions{
+				Args:         []any{},
+				UpdateName:   workflows.StackWorkflowPlanUpdate,
+				WaitForStage: client.WorkflowUpdateStageAccepted,
+			}
+
+			startWorkflowOp := c.NewWithStartWorkflowOperation(
+				workflows.StackStartWorkflowOptions(workspaceName),
+				workflows.StackWorkflow,
+				nil,
+			)
+
+			handler, err := c.UpdateWithStartWorkflow(cmd.Context(), client.UpdateWithStartWorkflowOptions{
+				StartWorkflowOperation: startWorkflowOp,
+				UpdateOptions:          updateOptions,
+			})
+			if err != nil {
+				return gh.FatalError{
+					Cause: err,
+					Msg:   "Unable to update workflow",
+				}
+			}
+
+			var result *workflows.PlanResult
+			if err := handler.Get(cmd.Context(), &result); err != nil {
+				return gh.FatalError{
+					Cause: err,
+					Msg:   "Unable to get update result",
+				}
+			}
+
+			fmt.Printf("%+v\n", result)
+
+			return nil
+		},
+	}
+
+	viper.SetDefault("file_path", ".")
+	cmd.Flags().StringVarP(
+		&opts.FilePath, "file-path", "f",
+		viper.GetString("file_path"), "Path to Terraform files",
+	)
+
+	return cmd
+}

@@ -36,6 +36,7 @@ type stackState struct {
 	ContinueAsNewRequested  bool         `json:"continueAsNewRequested,omitempty"`
 	DeleteRequested         bool         `json:"deleteRequested"`
 	LockInfo                *LockRequest `json:"tfLock"`
+	PlanWorkflowIDs         []string     `json:"planWorkflowIds,omitempty"`
 	RevisionID              *uuid.UUID   `json:"revisionId"`
 	State                   []byte       `json:"tfState"`
 	StateChangedDuringApply bool         `json:"stateChangedDuringApply,omitempty"`
@@ -159,7 +160,7 @@ func registerStackWorkflowOperationListeners(ctx workflow.Context, state *stackS
 	if err := workflow.SetUpdateHandlerWithOptions(
 		ctx,
 		StackWorkflowPlanUpdate,
-		func(ctx workflow.Context) error {
+		func(ctx workflow.Context) (*PlanResult, error) {
 			return stackWorkflowPlanUpdateHandler(ctx, state)
 		},
 		workflow.UpdateHandlerOptions{
@@ -402,8 +403,37 @@ func stackWorkflowDeleteUpdateHandler(_ workflow.Context, state *stackState) err
 	return nil
 }
 
-func stackWorkflowPlanUpdateHandler(ctx workflow.Context, state *stackState) error {
-	return nil
+func stackWorkflowPlanUpdateHandler(ctx workflow.Context, state *stackState) (*PlanResult, error) {
+	planID, err := utils.UUID(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("error creating plan id: %w", err)
+	}
+
+	childCtx := workflow.WithChildOptions(ctx, workflow.ChildWorkflowOptions{
+		WorkflowID:        fmt.Sprintf("plan:%s", planID),
+		TaskQueue:         TaskQueue,
+		ParentClosePolicy: enumspb.PARENT_CLOSE_POLICY_ABANDON,
+	})
+
+	var execution workflow.Execution
+	if err := workflow.ExecuteChildWorkflow(
+		childCtx,
+		PlanWorkflow,
+		&planState{
+			WorkspaceName: workflow.GetInfo(ctx).WorkflowExecution.ID,
+			RevisionID:    state.RevisionID,
+		},
+	).
+		GetChildWorkflowExecution().
+		Get(childCtx, &execution); err != nil {
+		return nil, fmt.Errorf("error starting plan workflow: %w", err)
+	}
+
+	state.PlanWorkflowIDs = append(state.PlanWorkflowIDs, execution.ID)
+
+	return &PlanResult{
+		WorkflowID: execution.ID,
+	}, nil
 }
 
 func stackWorkflowDeleteStateUpdateHandler(ctx workflow.Context, state *stackState) (bool, error) {
