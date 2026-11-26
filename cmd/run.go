@@ -96,6 +96,7 @@ func runCmd(opts *runCmdOpts, temporalOpts *temporal.TemporalOpts) func(cmd *cob
 
 		log.Debug().Msg("Registering workflows")
 		w.RegisterWorkflow(workflows.StackWorkflow)
+		w.RegisterWorkflow(workflows.PlanWorkflow)
 
 		acts, err := activities.NewActivities(backend.Address, opts.TmpDir)
 		if err != nil {
