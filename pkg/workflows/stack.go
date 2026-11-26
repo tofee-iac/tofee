@@ -67,8 +67,10 @@ type ApplyInput struct {
 type ApplyResult struct{}
 
 func StackStartWorkflowOptions(workspaceName string) client.StartWorkflowOptions {
+	workflowID := fmt.Sprintf("workspace:%s", workspaceName)
+
 	return client.StartWorkflowOptions{
-		ID:                       workspaceName,
+		ID:                       workflowID,
 		TaskQueue:                TaskQueue,
 		WorkflowIDConflictPolicy: enumspb.WORKFLOW_ID_CONFLICT_POLICY_USE_EXISTING,
 	}
