@@ -25,9 +25,12 @@ import (
 	"github.com/spf13/cobra"
 	"github.com/spf13/viper"
 	"github.com/tofee-iac/tofee/pkg/errors"
+	"github.com/tofee-iac/tofee/pkg/logging"
 	"github.com/tofee-iac/tofee/pkg/workflows"
 	temporal "github.com/zigflow/helpers"
 	"go.temporal.io/sdk/client"
+	"go.temporal.io/sdk/contrib/workflowstreams"
+	"go.temporal.io/sdk/converter"
 )
 
 func newApplyCmd(temporalOpts *temporal.TemporalOpts) *cobra.Command {
@@ -73,6 +76,9 @@ func newApplyCmd(temporalOpts *temporal.TemporalOpts) *cobra.Command {
 			}
 			defer c.Close()
 
+			stream := workflowstreams.NewClient(c, workspaceName, workflowstreams.Options{})
+			dc := converter.GetDefaultDataConverter()
+
 			updateOptions := client.UpdateWorkflowOptions{
 				Args: []any{
 					&workflows.ApplyInput{
@@ -98,6 +104,10 @@ func newApplyCmd(temporalOpts *temporal.TemporalOpts) *cobra.Command {
 					Cause: err,
 					Msg:   "Unable to update workflow",
 				}
+			}
+
+			if err := logging.NewStreams(cmd.Context(), stream, dc, handler.UpdateID()); err != nil {
+				return err
 			}
 
 			var result *workflows.ApplyResult

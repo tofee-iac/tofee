@@ -21,18 +21,21 @@ import (
 	"time"
 
 	"github.com/tofee-iac/tofee/pkg/activities"
+	"github.com/tofee-iac/tofee/pkg/utils"
 	enumspb "go.temporal.io/api/enums/v1"
 	"go.temporal.io/sdk/client"
+	"go.temporal.io/sdk/contrib/workflowstreams"
 	"go.temporal.io/sdk/temporal"
 	"go.temporal.io/sdk/workflow"
 )
 
 type stackState struct {
-	ApplyInProgress        bool         `json:"applyInProgress"`
-	DeleteRequested        bool         `json:"deleteRequested"`
-	ContinueAsNewRequested bool         `json:"continueAsNewRequested,omitempty"`
-	LockInfo               *LockRequest `json:"tfLock"`
-	State                  []byte       `json:"tfState"`
+	ApplyInProgress        bool                                 `json:"applyInProgress"`
+	DeleteRequested        bool                                 `json:"deleteRequested"`
+	ContinueAsNewRequested bool                                 `json:"continueAsNewRequested,omitempty"`
+	LockInfo               *LockRequest                         `json:"tfLock"`
+	State                  []byte                               `json:"tfState"`
+	StreamState            *workflowstreams.WorkflowStreamState `json:"stream,omitempty"`
 }
 
 type LockRequest struct {
@@ -58,7 +61,9 @@ type ApplyInput struct {
 	FilePath string `json:"filePath"`
 }
 
-type ApplyResult struct{}
+type ApplyResult struct {
+	Msg string `json:"msg"`
+}
 
 func StackStartWorkflowOptions(workspaceName string) client.StartWorkflowOptions {
 	return client.StartWorkflowOptions{
@@ -81,8 +86,15 @@ func StackWorkflow(ctx workflow.Context, state *stackState) error {
 	logger := workflow.GetLogger(ctx)
 	logger.Info("Creating new workspace", "workspace", workspaceName, "runId", runID)
 
+	logger.Debug("Create workflow stream")
+	stream, err := workflowstreams.NewWorkflowStream(ctx, state.StreamState)
+	if err != nil {
+		logger.Error("Error creating workflow stream", "error", err)
+		return fmt.Errorf("error creating workflow stream: %w", err)
+	}
+
 	// Register listeners to plan/apply/delete changes
-	if err := registerStackWorkflowListeners(ctx, state); err != nil {
+	if err := registerStackWorkflowListeners(ctx, state, stream); err != nil {
 		return err
 	}
 
@@ -102,7 +114,11 @@ func StackWorkflow(ctx workflow.Context, state *stackState) error {
 
 	logger.Info("Continuing as new", "workspace", workspaceName, "runId", runID)
 	state.ContinueAsNewRequested = false
-	return workflow.NewContinueAsNewError(ctx, StackWorkflow, state)
+
+	return stream.NewContinueAsNewError(ctx, StackWorkflow, func(streamState *workflowstreams.WorkflowStreamState) []any {
+		state.StreamState = streamState
+		return []any{state}
+	})
 }
 
 func checkChangeCanBeMade(ctx workflow.Context, state *stackState) error {
@@ -121,8 +137,8 @@ func checkChangeCanBeMade(ctx workflow.Context, state *stackState) error {
 	return nil
 }
 
-func registerStackWorkflowListeners(ctx workflow.Context, state *stackState) error {
-	if err := registerStackWorkflowOperationListeners(ctx, state); err != nil {
+func registerStackWorkflowListeners(ctx workflow.Context, state *stackState, stream *workflowstreams.WorkflowStream) error {
+	if err := registerStackWorkflowOperationListeners(ctx, state, stream); err != nil {
 		return err
 	}
 
@@ -133,7 +149,7 @@ func registerStackWorkflowListeners(ctx workflow.Context, state *stackState) err
 	return nil
 }
 
-func registerStackWorkflowOperationListeners(ctx workflow.Context, state *stackState) error {
+func registerStackWorkflowOperationListeners(ctx workflow.Context, state *stackState, stream *workflowstreams.WorkflowStream) error {
 	info := workflow.GetInfo(ctx)
 	logger := workflow.GetLogger(ctx)
 
@@ -164,7 +180,14 @@ func registerStackWorkflowOperationListeners(ctx workflow.Context, state *stackS
 		ctx,
 		StackWorkflowApplyUpdate,
 		func(ctx workflow.Context, input *ApplyInput) (*ApplyResult, error) {
-			return stackWorkflowApplyUpdateHandler(ctx, state, input)
+			res, err := stackWorkflowApplyUpdateHandler(ctx, state, input)
+
+			updateID := workflow.GetCurrentUpdateInfo(ctx).ID
+			if err := stream.Topic(utils.CLOSE_STREAM).Publish(updateID); err != nil {
+				logger.Error("Unable to publish apply close event", "error", err)
+			}
+
+			return res, err
 		},
 		workflow.UpdateHandlerOptions{
 			Validator: func(ctx workflow.Context, input *ApplyInput) error {
@@ -360,7 +383,9 @@ func stackWorkflowApplyUpdateHandler(ctx workflow.Context, state *stackState, in
 
 	state.ContinueAsNewRequested = true
 
-	return nil, nil
+	return &ApplyResult{
+		Msg: "some message",
+	}, nil
 }
 
 func stackWorkflowDeleteUpdateHandler(_ workflow.Context, state *stackState) error {

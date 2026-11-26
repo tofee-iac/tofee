@@ -36,16 +36,16 @@ type Output struct {
 }
 
 func (t *Tofu) Apply(ctx context.Context, workspace, workingDir string, stdout, stderr io.Writer) error {
-	_, err := t.tofuCmd(ctx, workspace, stdout, stderr, "-chdir", workingDir, "apply", "-auto-approve")
+	_, err := t.tofuCmd(ctx, workspace, stdout, stderr, "-chdir", workingDir, "apply", "-auto-approve", "-json")
 	if err != nil {
-		return fmt.Errorf("error initialising tofu: %w", err)
+		return fmt.Errorf("error applying tofu: %w", err)
 	}
 
 	return nil
 }
 
 func (t *Tofu) Init(ctx context.Context, workspace, workingDir string, stdout, stderr io.Writer) error {
-	_, err := t.tofuCmd(ctx, workspace, stdout, stderr, "-chdir", workingDir, "init")
+	_, err := t.tofuCmd(ctx, workspace, stdout, stderr, "-chdir", workingDir, "init", "-json")
 	if err != nil {
 		return fmt.Errorf("error initialising tofu: %w", err)
 	}
