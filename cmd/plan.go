@@ -45,7 +45,7 @@ func planCmd(opts *planCmdOpts, temporalOpts *temporal.TemporalOpts) func(cmd *c
 			return err
 		}
 
-		fmt.Printf("%+v\n", result)
+		fmt.Printf("%+v\n", result.WorkflowID)
 
 		return nil
 	}

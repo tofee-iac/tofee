@@ -26,11 +26,8 @@ import (
 	"go.temporal.io/sdk/workflow"
 )
 
-type planState struct {
-	FilePath      string     `json:"filePath"`
-	WorkspaceName string     `json:"workspaceName"`
-	RevisionID    *uuid.UUID `json:"revisionId"`
-	Plan          []byte     `json:"plan,omitempty"`
+type PlanState struct {
+	activities.GetPlanResult
 }
 
 const PlanWorkflowInvalidateSignal = "invalidatePlan"
@@ -43,20 +40,63 @@ type PlanResult struct {
 	WorkflowID string `json:"workflowId"`
 }
 
-func PlanWorkflow(ctx workflow.Context, state *planState) error {
+type PlanReady struct {
+	WorkflowID string     `json:"workflowId"`
+	RevisionID *uuid.UUID `json:"revisionId"`
+}
+
+func PlanWorkflow(ctx workflow.Context, state *PlanState) error {
 	logger := workflow.GetLogger(ctx)
 	logger.Info("Creating plan", "workspace", state.WorkspaceName, "revisionId", state.RevisionID)
 
 	ctx = workflow.WithActivityOptions(ctx, workflow.ActivityOptions{
-		StartToCloseTimeout: time.Minute,
+		StartToCloseTimeout: time.Hour,
 		RetryPolicy: &temporal.RetryPolicy{
 			InitialInterval:    time.Second,
 			BackoffCoefficient: 2.0,
 			MaximumInterval:    time.Minute,
 			MaximumAttempts:    5,
 		},
-		HeartbeatTimeout: time.Minute,
+		// HeartbeatTimeout: time.Minute,
 	})
+
+	if err := workflow.SetQueryHandler(ctx, PlanWorkflowGetPlanQuery, func() (*PlanState, error) {
+		return state, nil
+	}); err != nil {
+		return err
+	}
+
+	generationCtx, cancelGeneration := workflow.WithCancel(ctx)
+	defer cancelGeneration()
+
+	invalidated := false
+	invalidationChannel := workflow.GetSignalChannel(ctx, PlanWorkflowInvalidateSignal)
+	workflow.Go(ctx, func(ctx workflow.Context) {
+		invalidationChannel.Receive(ctx, nil)
+		if ctx.Err() != nil {
+			return
+		}
+
+		invalidated = true
+		state.IsReady = false
+		cancelGeneration()
+	})
+
+	if err := generatePlanWorkflow(generationCtx, state); err != nil && !invalidated {
+		logger.Error("Error generating plan", "error", err)
+		return err
+	}
+
+	if err := workflow.Await(ctx, func() bool { return invalidated }); err != nil {
+		return err
+	}
+
+	logger.Info("Plan invalidated", "workspace", state.WorkspaceName, "revisionId", state.RevisionID)
+	return nil
+}
+
+func generatePlanWorkflow(ctx workflow.Context, state *PlanState) error {
+	logger := workflow.GetLogger(ctx)
 
 	logger.Info("Running clone activity")
 	var cloneResult *activities.CloneResult
@@ -65,9 +105,10 @@ func PlanWorkflow(ctx workflow.Context, state *planState) error {
 		a.Clone,
 		activities.CloneInput{FilePath: state.FilePath},
 	).Get(ctx, &cloneResult); err != nil {
-		logger.Error("Error executing clone activity", "error", err)
-		return err
+		return fmt.Errorf("error executing clone activity: %w", err)
 	}
+
+	state.ExecutionDir = cloneResult.Dir
 
 	logger.Info("Running init activity")
 	if err := workflow.ExecuteActivity(
@@ -78,27 +119,28 @@ func PlanWorkflow(ctx workflow.Context, state *planState) error {
 			WorkspaceName: state.WorkspaceName,
 		},
 	).Get(ctx, nil); err != nil {
-		logger.Error("Error executing init activity", "error", err)
-		return err
+		return fmt.Errorf("error executing init activity: %w", err)
 	}
 
-	logger.Info("Running apply activity")
-	planCtx := withActivityOptions(ctx, func(ao *workflow.ActivityOptions) {
-		ao.StartToCloseTimeout = 30 * time.Minute
-	})
+	logger.Info("Running plan activity")
 	var planResult *activities.PlanResult
 	if err := workflow.ExecuteActivity(
-		planCtx,
+		ctx,
 		a.Plan,
 		activities.PlanInput{
 			Dir:           cloneResult.Dir,
 			WorkspaceName: state.WorkspaceName,
 		},
-	).Get(planCtx, &planResult); err != nil {
-		logger.Error("Error executing plan activity", "error", err)
+	).Get(ctx, &planResult); err != nil {
+		return fmt.Errorf("error executing plan activity: %w", err)
+	}
+	if err := ctx.Err(); err != nil {
 		return err
 	}
+
 	state.Plan = planResult.Plan
+	state.DependencyLock = planResult.DependencyLock
+	state.IsReady = true
 
 	logger.Info("Notifying plan readiness")
 	if err := workflow.SignalExternalWorkflow(
@@ -114,19 +156,5 @@ func PlanWorkflow(ctx workflow.Context, state *planState) error {
 		return fmt.Errorf("failed to notify workspace that plan is ready: %w", err)
 	}
 
-	invalidated := workflow.GetSignalChannel(ctx, PlanWorkflowInvalidateSignal)
-	invalidated.Receive(ctx, nil)
-
-	if err := ctx.Err(); err != nil {
-		return err
-	}
-
-	logger.Info("Plan invalidated", "workspace", state.WorkspaceName, "revisionId", state.RevisionID)
-
 	return nil
-}
-
-type PlanReady struct {
-	WorkflowID string     `json:"workflowId"`
-	RevisionID *uuid.UUID `json:"revisionId"`
 }

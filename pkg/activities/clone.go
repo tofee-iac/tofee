@@ -30,7 +30,8 @@ import (
 var backendOverride []byte
 
 type CloneInput struct {
-	FilePath string `json:"filePath"`
+	DependencyLock []byte `json:"dependencyLock,omitempty"`
+	FilePath       string `json:"filePath"`
 }
 
 type CloneResult struct {
@@ -61,6 +62,14 @@ func (a *Activities) Clone(ctx context.Context, input *CloneInput) (*CloneResult
 	if err := os.CopyFS(target, os.DirFS(input.FilePath)); err != nil {
 		logger.Error("Error copying files", "target", target, "source", input.FilePath)
 		return nil, err
+	}
+
+	if len(input.DependencyLock) > 0 {
+		lockPath := filepath.Join(target, ".terraform.lock.hcl")
+
+		if err := os.WriteFile(lockPath, input.DependencyLock, 0o600); err != nil {
+			return nil, fmt.Errorf("error restoring dependency lock file: %w", err)
+		}
 	}
 
 	overridePath, err := a.backendOverridePath(target)
