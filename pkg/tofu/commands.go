@@ -24,6 +24,7 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	"path/filepath"
 )
 
 type Tofu struct {
@@ -38,7 +39,7 @@ type Output struct {
 func (t *Tofu) Apply(ctx context.Context, workspace, workingDir string, stdout, stderr io.Writer) error {
 	_, err := t.tofuCmd(ctx, workspace, stdout, stderr, "-chdir", workingDir, "apply", "-auto-approve")
 	if err != nil {
-		return fmt.Errorf("error initialising tofu: %w", err)
+		return fmt.Errorf("error applying tofu: %w", err)
 	}
 
 	return nil
@@ -51,6 +52,21 @@ func (t *Tofu) Init(ctx context.Context, workspace, workingDir string, stdout, s
 	}
 
 	return nil
+}
+
+func (t *Tofu) Plan(ctx context.Context, workspace, workingDir, outDir string, stdout, stderr io.Writer) ([]byte, error) {
+	planFile := filepath.Join(outDir, "plan")
+	_, err := t.tofuCmd(ctx, workspace, stdout, stderr, "-chdir", workingDir, "plan", "-out", planFile)
+	if err != nil {
+		return nil, fmt.Errorf("error planning tofu: %w", err)
+	}
+
+	data, err := os.ReadFile(planFile)
+	if err != nil {
+		return nil, fmt.Errorf("read plan file: %w", err)
+	}
+
+	return data, nil
 }
 
 func (t *Tofu) Version(ctx context.Context) (string, error) {
