@@ -18,7 +18,9 @@ package activities
 
 import (
 	"context"
+	"fmt"
 	"os"
+	"path/filepath"
 
 	"go.temporal.io/sdk/activity"
 )
@@ -29,7 +31,8 @@ type PlanInput struct {
 }
 
 type PlanResult struct {
-	Plan []byte `json:"plan"`
+	DependencyLock []byte `json:"dependencyLock"`
+	Plan           []byte `json:"plan"`
 }
 
 func (a *Activities) Plan(ctx context.Context, input *PlanInput) (*PlanResult, error) {
@@ -51,7 +54,15 @@ func (a *Activities) Plan(ctx context.Context, input *PlanInput) (*PlanResult, e
 		return nil, err
 	}
 
+	dependencyLock, err := os.ReadFile(
+		filepath.Join(input.Dir, ".terraform.lock.hcl"),
+	)
+	if err != nil {
+		return nil, fmt.Errorf("error reading plan dependency lock file: %w", err)
+	}
+
 	return &PlanResult{
-		Plan: fileBytes,
+		DependencyLock: dependencyLock,
+		Plan:           fileBytes,
 	}, nil
 }

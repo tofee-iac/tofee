@@ -16,4 +16,20 @@
 
 set -e
 
-LOG_LEVEL=debug go run ../../ plan
+export LOG_LEVEL=debug
+
+echo "Planning changes"
+planID=$(go run ../../ plan)
+
+echo "Waiting for plan \"${planID}\" to become available"
+
+until [[ "$(temporal workflow query -w "$planID" --type getPlan -o json |
+  jq -r '.queryResult[0].isReady')" == "true" ]]; do
+  echo -n '.'
+  sleep 1
+done
+
+echo ""
+
+echo "Applying plan \"${planID}\""
+go run ../../ apply "${planID}"

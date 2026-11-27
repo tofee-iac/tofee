@@ -18,24 +18,35 @@ package activities
 
 import (
 	"context"
+	"fmt"
 	"os"
+	"path/filepath"
 
 	"go.temporal.io/sdk/activity"
 )
 
 type ApplyInput struct {
 	Dir           string `json:"directory"`
+	PlanFile      string `json:"planFile"`
+	Plan          []byte `json:"plan,omitempty"`
 	WorkspaceName string `json:"workspaceName"`
 }
-
-type ApplyResult struct{}
 
 func (a *Activities) Apply(ctx context.Context, input *ApplyInput) error {
 	logger := activity.GetLogger(ctx)
 	logger.Info("Applying workspace")
 
-	if err := a.tf.Apply(ctx, input.WorkspaceName, input.Dir, os.Stdout, os.Stderr); err != nil {
-		logger.Error("Error initialising workspace", "error", err)
+	var planFile string
+	if len(input.Plan) > 0 {
+		planFile = filepath.Join(input.Dir, "tofee.tfplan")
+
+		if err := os.WriteFile(planFile, input.Plan, 0o600); err != nil {
+			return fmt.Errorf("error writing saved plan: %w", err)
+		}
+	}
+
+	if err := a.tf.Apply(ctx, input.WorkspaceName, input.Dir, planFile, os.Stdout, os.Stderr); err != nil {
+		logger.Error("Error applying workspace", "error", err)
 		return err
 	}
 

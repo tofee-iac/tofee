@@ -43,6 +43,8 @@ const (
 	StackWorkflowPlanReadySignal = "planReady"
 )
 
+var PlanWorkflowGetPlanQuery = activities.GetPlanQuery
+
 const (
 	TaskQueue = "tofee"
 )

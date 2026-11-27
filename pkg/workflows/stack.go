@@ -64,6 +64,7 @@ type UnlockResult struct {
 
 type ApplyInput struct {
 	FilePath string `json:"filePath"`
+	PlanID   string `json:"planId"`
 }
 
 type ApplyResult struct{}
@@ -329,45 +330,47 @@ func stackWorkflowApplyUpdateHandler(ctx workflow.Context, state *stackState, in
 	state.ApplyInProgress = true
 	state.StateChangedDuringApply = false
 
+	applySucceeded := false
 	defer func() {
-		// Keep this true until revision processing finishes.
-		defer func() {
-			state.ApplyInProgress = false
-		}()
-
-		if state.StateChangedDuringApply {
-			revisionID, err := utils.UUID(ctx)
-			if err != nil {
-				retErr = errors.Join(retErr, err)
-				return
-			}
-
-			state.RevisionID = revisionID
-			state.StateChangedDuringApply = false
-
-			logger.Info("Workspace revision updated", "revisionId", state.RevisionID)
-		}
-
-		logger.Debug("Ending apply", "status", state.ApplyInProgress, "revisionId", state.RevisionID)
+		retErr = errors.Join(retErr, finishStackWorkflowApply(ctx, state, input.PlanID, applySucceeded))
 	}()
 
 	ctx = workflow.WithActivityOptions(ctx, workflow.ActivityOptions{
-		StartToCloseTimeout: time.Minute,
+		StartToCloseTimeout: time.Hour,
 		RetryPolicy: &temporal.RetryPolicy{
 			InitialInterval:    time.Second,
 			BackoffCoefficient: 2.0,
 			MaximumInterval:    time.Minute,
 			MaximumAttempts:    5,
 		},
-		HeartbeatTimeout: time.Minute,
+		// HeartbeatTimeout: time.Minute,
 	})
+
+	sourcePath := input.FilePath
+	var savedPlan *activities.GetPlanResult
+
+	if input.PlanID != "" {
+		var err error
+		savedPlan, err = getStackWorkflowApplyPlan(ctx, state, input.PlanID)
+		if err != nil {
+			return nil, err
+		}
+		sourcePath = savedPlan.FilePath
+	}
+
+	cloneInput := activities.CloneInput{
+		FilePath: sourcePath,
+	}
+	if savedPlan != nil {
+		cloneInput.DependencyLock = savedPlan.DependencyLock
+	}
 
 	logger.Info("Running clone activity")
 	var cloneResult *activities.CloneResult
 	if err := workflow.ExecuteActivity(
 		ctx,
 		a.Clone,
-		activities.CloneInput{FilePath: input.FilePath},
+		cloneInput,
 	).Get(ctx, &cloneResult); err != nil {
 		logger.Error("Error executing clone activity", "error", err)
 		return nil, err
@@ -387,25 +390,105 @@ func stackWorkflowApplyUpdateHandler(ctx workflow.Context, state *stackState, in
 	}
 
 	logger.Info("Running apply activity")
-	applyCtx := withActivityOptions(ctx, func(ao *workflow.ActivityOptions) {
-		ao.StartToCloseTimeout = 30 * time.Minute
-	})
-	var applyResult *activities.ApplyResult
+	applyInput := activities.ApplyInput{
+		Dir:           cloneResult.Dir,
+		WorkspaceName: workspaceName,
+	}
+
+	if savedPlan != nil {
+		applyInput.Plan = savedPlan.Plan
+	}
+
 	if err := workflow.ExecuteActivity(
-		applyCtx,
+		ctx,
 		a.Apply,
-		activities.PlanInput{
-			Dir:           cloneResult.Dir,
-			WorkspaceName: workspaceName,
-		},
-	).Get(applyCtx, applyResult); err != nil {
+		applyInput,
+	).Get(ctx, nil); err != nil {
 		logger.Error("Error executing apply activity", "error", err)
 		return nil, err
 	}
 
+	applySucceeded = true
 	state.ContinueAsNewRequested = true
 
 	return nil, nil
+}
+
+func getStackWorkflowApplyPlan(ctx workflow.Context, state *stackState, planID string) (*activities.GetPlanResult, error) {
+	workflow.GetLogger(ctx).Info("Querying existing plan", "planId", planID)
+
+	var savedPlan *activities.GetPlanResult
+	if err := workflow.ExecuteActivity(ctx, a.GetPlan, activities.GetPlanInput{PlanID: planID}).Get(ctx, &savedPlan); err != nil {
+		return nil, fmt.Errorf("error getting saved plan: %w", err)
+	}
+
+	if savedPlan.WorkspaceName != workflow.GetInfo(ctx).WorkflowExecution.ID {
+		return nil, fmt.Errorf("plan belongs to another workspace")
+	}
+	if savedPlan.RevisionID == nil || state.RevisionID == nil || savedPlan.RevisionID.Compare(*state.RevisionID) != 0 {
+		return nil, fmt.Errorf("plan is stale")
+	}
+	if savedPlan.FilePath == "" {
+		return nil, fmt.Errorf("plan configuration source is missing")
+	}
+
+	return savedPlan, nil
+}
+
+func finishStackWorkflowApply(ctx workflow.Context, state *stackState, planID string, succeeded bool) error {
+	logger := workflow.GetLogger(ctx)
+
+	// Keep mutations blocked until revision processing and invalidation finish.
+	defer func() {
+		state.ApplyInProgress = false
+		logger.Debug("Ending apply", "status", state.ApplyInProgress, "revisionId", state.RevisionID)
+	}()
+
+	var err error
+	if state.StateChangedDuringApply {
+		var revisionID *uuid.UUID
+		revisionID, err = utils.UUID(ctx)
+		if err == nil {
+			state.RevisionID = revisionID
+			state.StateChangedDuringApply = false
+			logger.Info("Workspace revision updated", "revisionId", state.RevisionID)
+			err = invalidateStackWorkflowPlans(ctx, state)
+		}
+	} else if succeeded && planID != "" {
+		err = invalidateStackWorkflowPlan(ctx, state, planID)
+	}
+
+	if err != nil {
+		state.ContinueAsNewRequested = false
+	}
+
+	return err
+}
+
+func invalidateStackWorkflowPlan(ctx workflow.Context, state *stackState, planID string) error {
+	if err := workflow.SignalExternalWorkflow(
+		ctx, planID, "", PlanWorkflowInvalidateSignal, nil,
+	).Get(ctx, nil); err != nil {
+		if _, ok := errors.AsType[*temporal.UnknownExternalWorkflowExecutionError](err); !ok {
+			return fmt.Errorf("invalidate plan %q: %w", planID, err)
+		}
+	}
+
+	state.PlanWorkflowIDs = slices.DeleteFunc(state.PlanWorkflowIDs, func(id string) bool {
+		return id == planID
+	})
+
+	return nil
+}
+
+func invalidateStackWorkflowPlans(ctx workflow.Context, state *stackState) error {
+	for len(state.PlanWorkflowIDs) > 0 {
+		if err := invalidateStackWorkflowPlan(ctx, state, state.PlanWorkflowIDs[0]); err != nil {
+			return err
+		}
+	}
+
+	return nil
 }
 
 func stackWorkflowApplyUpdateValidator(ctx workflow.Context, state *stackState, input *ApplyInput) error {
@@ -426,6 +509,11 @@ func stackWorkflowDeleteUpdateHandler(_ workflow.Context, state *stackState) err
 }
 
 func stackWorkflowPlanUpdateHandler(ctx workflow.Context, state *stackState, input *PlanInput) (*PlanResult, error) {
+	if err := checkChangeCanBeMade(ctx, state); err != nil {
+		return nil, err
+	}
+
+	revisionID := state.RevisionID
 	planID, err := utils.UUID(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("error creating plan id: %w", err)
@@ -441,15 +529,23 @@ func stackWorkflowPlanUpdateHandler(ctx workflow.Context, state *stackState, inp
 	if err := workflow.ExecuteChildWorkflow(
 		childCtx,
 		PlanWorkflow,
-		&planState{
+		&PlanState{
 			WorkspaceName: workflow.GetInfo(ctx).WorkflowExecution.ID,
-			RevisionID:    state.RevisionID,
+			RevisionID:    revisionID,
 			FilePath:      input.FilePath,
 		},
 	).
 		GetChildWorkflowExecution().
 		Get(childCtx, &execution); err != nil {
 		return nil, fmt.Errorf("error starting plan workflow: %w", err)
+	}
+
+	state.PlanWorkflowIDs = append(state.PlanWorkflowIDs, execution.ID)
+
+	// Starting the child yields, so its revision may already have been superseded.
+	if state.RevisionID == nil || revisionID == nil || revisionID.Compare(*state.RevisionID) != 0 {
+		err := invalidateStackWorkflowPlan(ctx, state, execution.ID)
+		return nil, errors.Join(fmt.Errorf("plan is stale"), err)
 	}
 
 	return &PlanResult{
@@ -519,15 +615,11 @@ func stackWorkflowPlanReadySignalHandler(ctx workflow.Context, state *stackState
 		return
 	}
 
-	if !slices.Contains(state.PlanWorkflowIDs, notification.WorkflowID) {
-		state.PlanWorkflowIDs = append(state.PlanWorkflowIDs, notification.WorkflowID)
-
-		logger.Info(
-			"Plan ready",
-			"planWorkflowId", notification.WorkflowID,
-			"revisionId", notification.RevisionID,
-		)
-	}
+	logger.Info(
+		"Plan ready",
+		"planWorkflowId", notification.WorkflowID,
+		"revisionId", notification.RevisionID,
+	)
 }
 
 func stackWorkflowReadStateQueryHandler(state *stackState) ([]byte, error) {
@@ -572,13 +664,4 @@ func stackWorkflowWriteStateUpdateHandler(ctx workflow.Context, state *stackStat
 	}
 
 	return true, nil
-}
-
-func withActivityOptions(
-	ctx workflow.Context,
-	configure func(*workflow.ActivityOptions),
-) workflow.Context {
-	opts := workflow.GetActivityOptions(ctx)
-	configure(&opts)
-	return workflow.WithActivityOptions(ctx, opts)
 }

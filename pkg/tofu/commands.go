@@ -36,8 +36,20 @@ type Output struct {
 	Stderr bytes.Buffer
 }
 
-func (t *Tofu) Apply(ctx context.Context, workspace, workingDir string, stdout, stderr io.Writer) error {
-	_, err := t.tofuCmd(ctx, workspace, stdout, stderr, "-chdir", workingDir, "apply", "-auto-approve")
+func (t *Tofu) Apply(ctx context.Context, workspace, workingDir, planFile string, stdout, stderr io.Writer) error {
+	args := []string{
+		"-chdir",
+		workingDir,
+		"apply",
+	}
+
+	if planFile == "" {
+		args = append(args, "-auto-approve")
+	} else {
+		args = append(args, planFile)
+	}
+
+	_, err := t.tofuCmd(ctx, workspace, stdout, stderr, args...)
 	if err != nil {
 		return fmt.Errorf("error applying tofu: %w", err)
 	}

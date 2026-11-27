@@ -59,12 +59,14 @@ func addFilePathFlag(cmd *cobra.Command, filePath *string) {
 // value and replaces it with its absolute path.
 func resolveFilePathFlag(filePath *string) func(cmd *cobra.Command, args []string) error {
 	return func(cmd *cobra.Command, args []string) error {
-		f, err := checkFilePathValid(*filePath)
-		if err != nil {
-			return err
-		}
+		if len(args) == 0 {
+			f, err := checkFilePathValid(*filePath)
+			if err != nil {
+				return err
+			}
 
-		*filePath = *f
+			*filePath = *f
+		}
 
 		return nil
 	}
@@ -78,6 +80,11 @@ func applyCmd(opts *applyCmdOpts, temporalOpts *temporal.TemporalOpts) func(cmd 
 	return func(cmd *cobra.Command, args []string) error {
 		workspaceName := "default"
 
+		var planID string
+		if len(args) > 0 {
+			planID = args[0]
+		}
+
 		result, err := updateStackWorkflow[workflows.ApplyResult](
 			cmd.Context(),
 			temporalOpts,
@@ -85,6 +92,7 @@ func applyCmd(opts *applyCmdOpts, temporalOpts *temporal.TemporalOpts) func(cmd 
 			workflows.StackWorkflowApplyUpdate,
 			&workflows.ApplyInput{
 				FilePath: opts.FilePath,
+				PlanID:   planID,
 			},
 		)
 		if err != nil {
@@ -101,8 +109,9 @@ func newApplyCmd(temporalOpts *temporal.TemporalOpts) *cobra.Command {
 	var opts applyCmdOpts
 
 	cmd := &cobra.Command{
-		Use:     "apply",
+		Use:     "apply [plan-id]",
 		Short:   "Creates or updates infrastructure",
+		Args:    cobra.MaximumNArgs(1),
 		PreRunE: resolveFilePathFlag(&opts.FilePath),
 		RunE:    applyCmd(&opts, temporalOpts),
 	}
