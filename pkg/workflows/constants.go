@@ -39,6 +39,8 @@ const (
 	StackWorkflowUnlockStateUpdate = "unlockUpdate"
 
 	StackWorkflowReadStateQuery = "readState"
+
+	StackWorkflowPlanReadySignal = "planReady"
 )
 
 const (

@@ -1,0 +1,57 @@
+/*
+ * Copyright 2026 Tofee authors <https://github.com/tofee-iac/tofee/graphs/contributors>
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+package activities
+
+import (
+	"context"
+	"os"
+
+	"go.temporal.io/sdk/activity"
+)
+
+type PlanInput struct {
+	Dir           string `json:"directory"`
+	WorkspaceName string `json:"workspaceName"`
+}
+
+type PlanResult struct {
+	Plan []byte `json:"plan"`
+}
+
+func (a *Activities) Plan(ctx context.Context, input *PlanInput) (*PlanResult, error) {
+	logger := activity.GetLogger(ctx)
+	logger.Info("Planning workspace")
+
+	logger.Debug("Creating temporary file")
+
+	logger.Debug("Creating temporary directory")
+	outDir, err := os.MkdirTemp("", "plan-*")
+	if err != nil {
+		logger.Error("Error creating temporary directory", "error", err)
+		return nil, err
+	}
+
+	fileBytes, err := a.tf.Plan(ctx, input.WorkspaceName, input.Dir, outDir, os.Stdout, os.Stderr)
+	if err != nil {
+		logger.Error("Error initialising workspace", "error", err)
+		return nil, err
+	}
+
+	return &PlanResult{
+		Plan: fileBytes,
+	}, nil
+}

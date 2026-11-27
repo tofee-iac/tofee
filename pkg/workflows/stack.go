@@ -20,6 +20,7 @@ import (
 	"bytes"
 	"errors"
 	"fmt"
+	"slices"
 	"time"
 	"uuid"
 
@@ -102,12 +103,35 @@ func StackWorkflow(ctx workflow.Context, state *stackState) error {
 		return err
 	}
 
+	planReadyChannel := workflow.GetSignalChannel(ctx, StackWorkflowPlanReadySignal)
+	workflow.Go(ctx, func(ctx workflow.Context) {
+		for {
+			var notification PlanReady
+			planReadyChannel.Receive(ctx, &notification)
+
+			if ctx.Err() != nil {
+				return
+			}
+
+			stackWorkflowPlanReadySignalHandler(ctx, state, notification)
+		}
+	})
+
 	logger.Info("Workspace running and awaiting commands", "workspace", workspaceName)
 	if err := workflow.Await(ctx, func() bool {
 		return (state.ContinueAsNewRequested || state.DeleteRequested) &&
 			workflow.AllHandlersFinished(ctx)
 	}); err != nil {
 		return fmt.Errorf("error waiting for workflow to complete: %w", err)
+	}
+
+	for {
+		var notification PlanReady
+		if !planReadyChannel.ReceiveAsync(&notification) {
+			break
+		}
+
+		stackWorkflowPlanReadySignalHandler(ctx, state, notification)
 	}
 
 	if state.DeleteRequested {
@@ -160,15 +184,12 @@ func registerStackWorkflowOperationListeners(ctx workflow.Context, state *stackS
 	if err := workflow.SetUpdateHandlerWithOptions(
 		ctx,
 		StackWorkflowPlanUpdate,
-		func(ctx workflow.Context) (*PlanResult, error) {
-			return stackWorkflowPlanUpdateHandler(ctx, state)
+		func(ctx workflow.Context, input *PlanInput) (*PlanResult, error) {
+			return stackWorkflowPlanUpdateHandler(ctx, state, input)
 		},
 		workflow.UpdateHandlerOptions{
-			Validator: func(ctx workflow.Context) error {
-				if err := checkChangeCanBeMade(ctx, state); err != nil {
-					return err
-				}
-				return nil
+			Validator: func(ctx workflow.Context, input *PlanInput) error {
+				return stackWorkflowPlanUpdateValidator(ctx, state, input)
 			},
 		},
 	); err != nil {
@@ -184,18 +205,7 @@ func registerStackWorkflowOperationListeners(ctx workflow.Context, state *stackS
 		},
 		workflow.UpdateHandlerOptions{
 			Validator: func(ctx workflow.Context, input *ApplyInput) error {
-				if input == nil {
-					return fmt.Errorf("requires ApplyInput data")
-				}
-
-				if input.FilePath == "" {
-					return fmt.Errorf("file path is required")
-				}
-
-				if err := checkChangeCanBeMade(ctx, state); err != nil {
-					return err
-				}
-				return nil
+				return stackWorkflowApplyUpdateValidator(ctx, state, input)
 			},
 		},
 	); err != nil {
@@ -384,7 +394,7 @@ func stackWorkflowApplyUpdateHandler(ctx workflow.Context, state *stackState, in
 	if err := workflow.ExecuteActivity(
 		applyCtx,
 		a.Apply,
-		activities.ApplyInput{
+		activities.PlanInput{
 			Dir:           cloneResult.Dir,
 			WorkspaceName: workspaceName,
 		},
@@ -398,12 +408,24 @@ func stackWorkflowApplyUpdateHandler(ctx workflow.Context, state *stackState, in
 	return nil, nil
 }
 
+func stackWorkflowApplyUpdateValidator(ctx workflow.Context, state *stackState, input *ApplyInput) error {
+	if input == nil {
+		return fmt.Errorf("requires ApplyInput data")
+	}
+
+	if input.FilePath == "" {
+		return fmt.Errorf("file path is required")
+	}
+
+	return checkChangeCanBeMade(ctx, state)
+}
+
 func stackWorkflowDeleteUpdateHandler(_ workflow.Context, state *stackState) error {
 	state.DeleteRequested = true
 	return nil
 }
 
-func stackWorkflowPlanUpdateHandler(ctx workflow.Context, state *stackState) (*PlanResult, error) {
+func stackWorkflowPlanUpdateHandler(ctx workflow.Context, state *stackState, input *PlanInput) (*PlanResult, error) {
 	planID, err := utils.UUID(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("error creating plan id: %w", err)
@@ -422,6 +444,7 @@ func stackWorkflowPlanUpdateHandler(ctx workflow.Context, state *stackState) (*P
 		&planState{
 			WorkspaceName: workflow.GetInfo(ctx).WorkflowExecution.ID,
 			RevisionID:    state.RevisionID,
+			FilePath:      input.FilePath,
 		},
 	).
 		GetChildWorkflowExecution().
@@ -429,11 +452,21 @@ func stackWorkflowPlanUpdateHandler(ctx workflow.Context, state *stackState) (*P
 		return nil, fmt.Errorf("error starting plan workflow: %w", err)
 	}
 
-	state.PlanWorkflowIDs = append(state.PlanWorkflowIDs, execution.ID)
-
 	return &PlanResult{
 		WorkflowID: execution.ID,
 	}, nil
+}
+
+func stackWorkflowPlanUpdateValidator(ctx workflow.Context, state *stackState, input *PlanInput) error {
+	if input == nil {
+		return fmt.Errorf("requires PlanInput data")
+	}
+
+	if input.FilePath == "" {
+		return fmt.Errorf("file path is required")
+	}
+
+	return checkChangeCanBeMade(ctx, state)
 }
 
 func stackWorkflowDeleteStateUpdateHandler(ctx workflow.Context, state *stackState) (bool, error) {
@@ -467,6 +500,34 @@ func stackWorkflowLockStateUpdateHandler(ctx workflow.Context, state *stackState
 	state.LockInfo = lock
 
 	return &LockResult{Acquired: true}, nil
+}
+
+func stackWorkflowPlanReadySignalHandler(ctx workflow.Context, state *stackState, notification PlanReady) {
+	logger := workflow.GetLogger(ctx)
+
+	if notification.WorkflowID == "" || notification.RevisionID == nil {
+		logger.Warn("Ignoring invalid plan readiness notification")
+		return
+	}
+
+	if state.RevisionID == nil || notification.RevisionID.Compare(*state.RevisionID) != 0 {
+		logger.Info(
+			"Ignoring readiness notification for stale plan",
+			"planWorkflowId", notification.WorkflowID,
+			"revisionId", notification.RevisionID,
+		)
+		return
+	}
+
+	if !slices.Contains(state.PlanWorkflowIDs, notification.WorkflowID) {
+		state.PlanWorkflowIDs = append(state.PlanWorkflowIDs, notification.WorkflowID)
+
+		logger.Info(
+			"Plan ready",
+			"planWorkflowId", notification.WorkflowID,
+			"revisionId", notification.RevisionID,
+		)
+	}
 }
 
 func stackWorkflowReadStateQueryHandler(state *stackState) ([]byte, error) {

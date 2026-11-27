@@ -21,13 +21,10 @@ import (
 	"path/filepath"
 
 	gh "github.com/mrsimonemms/golang-helpers"
-	"github.com/rs/zerolog/log"
 	"github.com/spf13/cobra"
 	"github.com/spf13/viper"
-	"github.com/tofee-iac/tofee/pkg/errors"
 	"github.com/tofee-iac/tofee/pkg/workflows"
 	temporal "github.com/zigflow/helpers"
-	"go.temporal.io/sdk/client"
 )
 
 func checkFilePathValid(filePath string) (*string, error) {
@@ -48,87 +45,69 @@ func checkFilePathValid(filePath string) (*string, error) {
 	return new(absPath), nil
 }
 
-func newApplyCmd(temporalOpts *temporal.TemporalOpts) *cobra.Command {
-	var opts struct {
-		FilePath string
-	}
-
-	cmd := &cobra.Command{
-		Use:   "apply",
-		Short: "Creates or updates infrastructure",
-		PreRunE: func(cmd *cobra.Command, args []string) error {
-			f, err := checkFilePathValid(opts.FilePath)
-			if err != nil {
-				return err
-			}
-
-			opts.FilePath = *f
-
-			return nil
-		},
-		RunE: func(cmd *cobra.Command, args []string) error {
-			workspaceName := "default"
-
-			c, err := temporal.NewConnection(
-				append(
-					temporal.ParseCobraOpts(temporalOpts),
-					temporal.WithZerolog(&log.Logger),
-				)...,
-			)
-			if err != nil {
-				return gh.FatalError{
-					Cause: err,
-					Msg:   errors.ErrUnableToCreateClient,
-				}
-			}
-			defer c.Close()
-
-			updateOptions := client.UpdateWorkflowOptions{
-				Args: []any{
-					&workflows.ApplyInput{
-						FilePath: opts.FilePath,
-					},
-				},
-				UpdateName:   workflows.StackWorkflowApplyUpdate,
-				WaitForStage: client.WorkflowUpdateStageAccepted,
-			}
-
-			startWorkflowOp := c.NewWithStartWorkflowOperation(
-				workflows.StackStartWorkflowOptions(workspaceName),
-				workflows.StackWorkflow,
-				nil,
-			)
-
-			handler, err := c.UpdateWithStartWorkflow(cmd.Context(), client.UpdateWithStartWorkflowOptions{
-				StartWorkflowOperation: startWorkflowOp,
-				UpdateOptions:          updateOptions,
-			})
-			if err != nil {
-				return gh.FatalError{
-					Cause: err,
-					Msg:   "Unable to update workflow",
-				}
-			}
-
-			var result *workflows.ApplyResult
-			if err := handler.Get(cmd.Context(), &result); err != nil {
-				return gh.FatalError{
-					Cause: err,
-					Msg:   "Unable to get update result",
-				}
-			}
-
-			fmt.Printf("%+v\n", result)
-
-			return nil
-		},
-	}
-
+// addFilePathFlag registers the --file-path flag shared by commands that read
+// OpenTofu configuration.
+func addFilePathFlag(cmd *cobra.Command, filePath *string) {
 	viper.SetDefault("file_path", ".")
 	cmd.Flags().StringVarP(
-		&opts.FilePath, "file-path", "f",
+		filePath, "file-path", "f",
 		viper.GetString("file_path"), "Path to Terraform files",
 	)
+}
+
+// resolveFilePathFlag returns a PreRunE hook that validates the --file-path
+// value and replaces it with its absolute path.
+func resolveFilePathFlag(filePath *string) func(cmd *cobra.Command, args []string) error {
+	return func(cmd *cobra.Command, args []string) error {
+		f, err := checkFilePathValid(*filePath)
+		if err != nil {
+			return err
+		}
+
+		*filePath = *f
+
+		return nil
+	}
+}
+
+type applyCmdOpts struct {
+	FilePath string
+}
+
+func applyCmd(opts *applyCmdOpts, temporalOpts *temporal.TemporalOpts) func(cmd *cobra.Command, args []string) error {
+	return func(cmd *cobra.Command, args []string) error {
+		workspaceName := "default"
+
+		result, err := updateStackWorkflow[workflows.ApplyResult](
+			cmd.Context(),
+			temporalOpts,
+			workspaceName,
+			workflows.StackWorkflowApplyUpdate,
+			&workflows.ApplyInput{
+				FilePath: opts.FilePath,
+			},
+		)
+		if err != nil {
+			return err
+		}
+
+		fmt.Printf("%+v\n", result)
+
+		return nil
+	}
+}
+
+func newApplyCmd(temporalOpts *temporal.TemporalOpts) *cobra.Command {
+	var opts applyCmdOpts
+
+	cmd := &cobra.Command{
+		Use:     "apply",
+		Short:   "Creates or updates infrastructure",
+		PreRunE: resolveFilePathFlag(&opts.FilePath),
+		RunE:    applyCmd(&opts, temporalOpts),
+	}
+
+	addFilePathFlag(cmd, &opts.FilePath)
 
 	return cmd
 }
