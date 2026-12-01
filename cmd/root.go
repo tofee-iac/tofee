@@ -17,7 +17,10 @@
 package cmd
 
 import (
+	"fmt"
 	"os"
+	"path/filepath"
+	"slices"
 
 	gh "github.com/mrsimonemms/golang-helpers"
 	"github.com/rs/zerolog"
@@ -25,9 +28,91 @@ import (
 	"github.com/spf13/cobra"
 	"github.com/spf13/viper"
 	"github.com/tofee-iac/tofee/cmd/workspace"
+	"github.com/tofee-iac/tofee/pkg/errors"
 	"github.com/tofee-iac/tofee/pkg/logging"
+	"github.com/tofee-iac/tofee/pkg/tofu"
 	temporal "github.com/zigflow/helpers"
 )
+
+type commonOpts struct {
+	FilePath string
+	Output   string
+}
+
+func (c *commonOpts) addFlags(cmd *cobra.Command) {
+	viper.SetDefault("file_path", ".")
+	cmd.Flags().StringVarP(
+		&c.FilePath, "file-path", "f",
+		viper.GetString("file_path"), "Path to Terraform files",
+	)
+
+	viper.SetDefault("output", tofu.OutputTable)
+	cmd.Flags().StringVarP(
+		&c.Output, "output", "o",
+		viper.GetString("output"), fmt.Sprintf(
+			"Output format: %s, %s, %s",
+			tofu.OutputTable, tofu.OutputJSON, tofu.OutputYAML,
+		),
+	)
+}
+
+func (c *commonOpts) preRunE(cmd *cobra.Command, args []string) error {
+	if len(args) == 0 {
+		f, err := checkFilePathValid(c.FilePath)
+		if err != nil {
+			return err
+		}
+
+		c.FilePath = *f
+	}
+
+	if !slices.Contains(tofu.OutputTypes, tofu.UIOutput(c.Output)) {
+		return fmt.Errorf(
+			"invalid output format %q: expected %s, %s or %s",
+			c.Output, tofu.OutputTable, tofu.OutputJSON, tofu.OutputYAML,
+		)
+	}
+
+	return nil
+}
+
+func (c *commonOpts) renderResult(cmd *cobra.Command, result *tofu.UIResult, operationErr error) error {
+	result.Status = "succeeded"
+
+	if operationErr != nil {
+		log.Debug().Err(operationErr).Msg("Operation failed")
+		result.Status = "failed"
+		result.Error = errors.OperationUIError(operationErr)
+	}
+
+	if err := result.Render(cmd.OutOrStdout(), tofu.UIOutput(c.Output)); err != nil {
+		return err
+	}
+
+	if result.Error != nil {
+		return gh.FatalError{Msg: result.Error.Message}
+	}
+
+	return nil
+}
+
+func checkFilePathValid(filePath string) (*string, error) {
+	if filePath == "" {
+		return nil, gh.FatalError{
+			Msg: "File path is required",
+		}
+	}
+
+	absPath, err := filepath.Abs(filePath)
+	if err != nil {
+		return nil, gh.FatalError{
+			Cause: err,
+			Msg:   "Error resolving file path",
+		}
+	}
+
+	return new(absPath), nil
+}
 
 func newRootCmd() *cobra.Command {
 	viper.AutomaticEnv()

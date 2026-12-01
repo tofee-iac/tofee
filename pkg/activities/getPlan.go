@@ -22,6 +22,7 @@ import (
 	"fmt"
 	"uuid"
 
+	tofeeerrors "github.com/tofee-iac/tofee/pkg/errors"
 	"go.temporal.io/api/enums/v1"
 	"go.temporal.io/api/serviceerror"
 	"go.temporal.io/sdk/activity"
@@ -52,7 +53,7 @@ func (a *Activities) GetPlan(ctx context.Context, input *GetPlanInput) (*GetPlan
 	if input == nil || input.PlanID == "" {
 		return nil, temporal.NewNonRetryableApplicationError(
 			"plan ID is required",
-			"InvalidPlanID",
+			tofeeerrors.TypeInvalidPlanID,
 			nil,
 		)
 	}
@@ -71,7 +72,7 @@ func (a *Activities) GetPlan(ctx context.Context, input *GetPlanInput) (*GetPlan
 		if _, ok := errors.AsType[*serviceerror.NotFound](err); ok {
 			return nil, temporal.NewNonRetryableApplicationError(
 				"plan not found",
-				"PlanNotFound",
+				tofeeerrors.TypePlanNotFound,
 				err,
 			)
 		}
@@ -82,7 +83,7 @@ func (a *Activities) GetPlan(ctx context.Context, input *GetPlanInput) (*GetPlan
 	if response.QueryRejected != nil {
 		return nil, temporal.NewNonRetryableApplicationError(
 			"plan workflow is no longer running",
-			"PlanUnavailable",
+			tofeeerrors.TypePlanUnavailable,
 			nil,
 		)
 	}
@@ -93,11 +94,11 @@ func (a *Activities) GetPlan(ctx context.Context, input *GetPlanInput) (*GetPlan
 	}
 
 	if !result.IsReady {
-		return nil, temporal.NewApplicationError("plan is not ready", "PlanNotReady")
+		return nil, temporal.NewApplicationError("plan is not ready", tofeeerrors.TypePlanNotReady)
 	}
 	if len(result.Plan) == 0 {
 		return nil, temporal.NewNonRetryableApplicationError(
-			"saved plan is empty", "InvalidPlan", nil,
+			"saved plan is empty", tofeeerrors.TypeInvalidPlan, nil,
 		)
 	}
 

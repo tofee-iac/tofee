@@ -20,6 +20,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -36,11 +37,12 @@ type Output struct {
 	Stderr bytes.Buffer
 }
 
-func (t *Tofu) Apply(ctx context.Context, workspace, workingDir, planFile string, stdout, stderr io.Writer) error {
+func (t *Tofu) Apply(ctx context.Context, workspace, workingDir, planFile string, stdout, stderr io.Writer) (UIEvents, error) {
 	args := []string{
 		"-chdir",
 		workingDir,
-		"apply",
+		OperationApply,
+		"-json",
 	}
 
 	if planFile == "" {
@@ -49,12 +51,17 @@ func (t *Tofu) Apply(ctx context.Context, workspace, workingDir, planFile string
 		args = append(args, planFile)
 	}
 
-	_, err := t.tofuCmd(ctx, workspace, stdout, stderr, args...)
-	if err != nil {
-		return fmt.Errorf("error applying tofu: %w", err)
+	output, runErr := t.tofuCmd(ctx, workspace, stdout, stderr, args...)
+	if runErr != nil {
+		runErr = fmt.Errorf("error applying tofu: %w", runErr)
 	}
 
-	return nil
+	if output == nil {
+		return nil, runErr
+	}
+
+	events, decodeErr := decodeUIEvents(bytes.NewReader(output.Stdout.Bytes()))
+	return events, errors.Join(runErr, decodeErr)
 }
 
 func (t *Tofu) Init(ctx context.Context, workspace, workingDir string, stdout, stderr io.Writer) error {
@@ -66,19 +73,48 @@ func (t *Tofu) Init(ctx context.Context, workspace, workingDir string, stdout, s
 	return nil
 }
 
-func (t *Tofu) Plan(ctx context.Context, workspace, workingDir, outDir string, stdout, stderr io.Writer) ([]byte, error) {
+func (t *Tofu) Plan(
+	ctx context.Context,
+	workspace, workingDir, outDir string,
+	stdout, stderr io.Writer,
+) (*PlanResult, error) {
 	planFile := filepath.Join(outDir, "plan")
-	_, err := t.tofuCmd(ctx, workspace, stdout, stderr, "-chdir", workingDir, "plan", "-out", planFile)
-	if err != nil {
-		return nil, fmt.Errorf("error planning tofu: %w", err)
+	output, runErr := t.tofuCmd(
+		ctx,
+		workspace,
+		stdout,
+		stderr,
+		"-chdir", workingDir,
+		OperationPlan,
+		"-json",
+		"-out", planFile,
+	)
+	if runErr != nil {
+		runErr = fmt.Errorf("error planning tofu: %w", runErr)
 	}
 
-	data, err := os.ReadFile(planFile)
+	// Executable lookup can fail before an Output is created.
+	if output == nil {
+		return nil, runErr
+	}
+
+	events, decodeErr := decodeUIEvents(bytes.NewReader(output.Stdout.Bytes()))
+	result := &PlanResult{
+		Events: events,
+	}
+
+	// Preserve any decoded diagnostics even when planning fails.
+	if err := errors.Join(runErr, decodeErr); err != nil {
+		return result, err
+	}
+
+	plan, err := os.ReadFile(planFile)
 	if err != nil {
 		return nil, fmt.Errorf("read plan file: %w", err)
 	}
 
-	return data, nil
+	result.Plan = plan
+	return result, nil
 }
 
 func (t *Tofu) Version(ctx context.Context) (string, error) {

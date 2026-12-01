@@ -19,7 +19,7 @@ set -e
 export LOG_LEVEL=debug
 
 echo "Planning changes"
-planID=$(go run ../../ plan)
+planID=$(go run ../../ plan -o json | jq -r '.planId')
 
 echo "Waiting for plan \"${planID}\" to become available"
 

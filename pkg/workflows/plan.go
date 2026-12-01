@@ -22,6 +22,7 @@ import (
 	"uuid"
 
 	"github.com/tofee-iac/tofee/pkg/activities"
+	"github.com/tofee-iac/tofee/pkg/tofu"
 	"go.temporal.io/sdk/temporal"
 	"go.temporal.io/sdk/workflow"
 )
@@ -37,12 +38,14 @@ type PlanInput struct {
 }
 
 type PlanResult struct {
-	WorkflowID string `json:"workflowId"`
+	Events     tofu.UIEvents `json:"events"`
+	WorkflowID string        `json:"workflowId"`
 }
 
 type PlanReady struct {
-	WorkflowID string     `json:"workflowId"`
-	RevisionID *uuid.UUID `json:"revisionId"`
+	Events     tofu.UIEvents `json:"events"`
+	WorkflowID string        `json:"workflowId"`
+	RevisionID *uuid.UUID    `json:"revisionId"`
 }
 
 func PlanWorkflow(ctx workflow.Context, state *PlanState) error {
@@ -142,13 +145,16 @@ func generatePlanWorkflow(ctx workflow.Context, state *PlanState) error {
 	state.DependencyLock = planResult.DependencyLock
 	state.IsReady = true
 
+	planID := workflow.GetInfo(ctx).WorkflowExecution.ID
+
 	logger.Info("Notifying plan readiness")
 	if err := workflow.SignalExternalWorkflow(
 		ctx,
 		state.WorkspaceName,
 		"",
-		StackWorkflowPlanReadySignal,
+		planReadySignalName(planID),
 		PlanReady{
+			Events:     planResult.Events,
 			WorkflowID: workflow.GetInfo(ctx).WorkflowExecution.ID,
 			RevisionID: state.RevisionID,
 		},
@@ -157,4 +163,8 @@ func generatePlanWorkflow(ctx workflow.Context, state *PlanState) error {
 	}
 
 	return nil
+}
+
+func planReadySignalName(planID string) string {
+	return StackWorkflowPlanReadySignal + ":" + planID
 }

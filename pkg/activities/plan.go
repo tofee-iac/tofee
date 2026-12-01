@@ -22,6 +22,7 @@ import (
 	"os"
 	"path/filepath"
 
+	"github.com/tofee-iac/tofee/pkg/tofu"
 	"go.temporal.io/sdk/activity"
 )
 
@@ -32,6 +33,7 @@ type PlanInput struct {
 
 type PlanResult struct {
 	DependencyLock []byte `json:"dependencyLock"`
+	Events         tofu.UIEvents
 	Plan           []byte `json:"plan"`
 }
 
@@ -48,7 +50,7 @@ func (a *Activities) Plan(ctx context.Context, input *PlanInput) (*PlanResult, e
 		return nil, err
 	}
 
-	fileBytes, err := a.tf.Plan(ctx, input.WorkspaceName, input.Dir, outDir, os.Stdout, os.Stderr)
+	result, err := a.tf.Plan(ctx, input.WorkspaceName, input.Dir, outDir, os.Stdout, os.Stderr)
 	if err != nil {
 		logger.Error("Error initialising workspace", "error", err)
 		return nil, err
@@ -63,6 +65,7 @@ func (a *Activities) Plan(ctx context.Context, input *PlanInput) (*PlanResult, e
 
 	return &PlanResult{
 		DependencyLock: dependencyLock,
-		Plan:           fileBytes,
+		Events:         result.Events,
+		Plan:           result.Plan,
 	}, nil
 }
