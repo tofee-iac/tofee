@@ -21,7 +21,7 @@ import (
 
 	gh "github.com/mrsimonemms/golang-helpers"
 	"github.com/rs/zerolog/log"
-	"github.com/tofee-iac/tofee/pkg/errors"
+	"github.com/tofee-iac/tofee/pkg/tofeeerrors"
 	"github.com/tofee-iac/tofee/pkg/workflows"
 	temporal "github.com/zigflow/helpers"
 	"go.temporal.io/sdk/client"
@@ -45,7 +45,7 @@ func updateStackWorkflow[R any](
 	if err != nil {
 		return nil, gh.FatalError{
 			Cause: err,
-			Msg:   errors.ErrUnableToCreateClient,
+			Msg:   tofeeerrors.ErrUnableToCreateClient,
 		}
 	}
 	defer c.Close()

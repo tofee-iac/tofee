@@ -22,7 +22,7 @@ import (
 	"fmt"
 	"uuid"
 
-	tofeeerrors "github.com/tofee-iac/tofee/pkg/errors"
+	"github.com/tofee-iac/tofee/pkg/tofeeerrors"
 	"go.temporal.io/api/enums/v1"
 	"go.temporal.io/api/serviceerror"
 	"go.temporal.io/sdk/activity"
