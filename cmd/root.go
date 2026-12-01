@@ -28,8 +28,8 @@ import (
 	"github.com/spf13/cobra"
 	"github.com/spf13/viper"
 	"github.com/tofee-iac/tofee/cmd/workspace"
-	"github.com/tofee-iac/tofee/pkg/errors"
 	"github.com/tofee-iac/tofee/pkg/logging"
+	"github.com/tofee-iac/tofee/pkg/tofeeerrors"
 	"github.com/tofee-iac/tofee/pkg/tofu"
 	temporal "github.com/zigflow/helpers"
 )
@@ -82,7 +82,7 @@ func (c *commonOpts) renderResult(cmd *cobra.Command, result *tofu.UIResult, ope
 	if operationErr != nil {
 		log.Debug().Err(operationErr).Msg("Operation failed")
 		result.Status = "failed"
-		result.Error = errors.OperationUIError(operationErr)
+		result.Error = tofeeerrors.OperationUIError(operationErr)
 	}
 
 	if err := result.Render(cmd.OutOrStdout(), tofu.UIOutput(c.Output)); err != nil {

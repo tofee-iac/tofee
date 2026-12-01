@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 
-package errors
+package tofeeerrors
 
 import (
 	"errors"
