@@ -19,3 +19,12 @@ package errors
 const (
 	ErrUnableToCreateClient = "Unable to create client"
 )
+
+const (
+	TypeInvalidPlanID   = "InvalidPlanID"
+	TypeInvalidPlan     = "InvalidPlan"
+	TypeOperationFailed = "OperationFailed"
+	TypePlanNotFound    = "PlanNotFound"
+	TypePlanNotReady    = "PlanNotReady"
+	TypePlanUnavailable = "PlanUnavailable"
+)

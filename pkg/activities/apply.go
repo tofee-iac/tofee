@@ -22,6 +22,7 @@ import (
 	"os"
 	"path/filepath"
 
+	"github.com/tofee-iac/tofee/pkg/tofu"
 	"go.temporal.io/sdk/activity"
 )
 
@@ -32,7 +33,7 @@ type ApplyInput struct {
 	WorkspaceName string `json:"workspaceName"`
 }
 
-func (a *Activities) Apply(ctx context.Context, input *ApplyInput) error {
+func (a *Activities) Apply(ctx context.Context, input *ApplyInput) (tofu.UIEvents, error) {
 	logger := activity.GetLogger(ctx)
 	logger.Info("Applying workspace")
 
@@ -41,14 +42,15 @@ func (a *Activities) Apply(ctx context.Context, input *ApplyInput) error {
 		planFile = filepath.Join(input.Dir, "tofee.tfplan")
 
 		if err := os.WriteFile(planFile, input.Plan, 0o600); err != nil {
-			return fmt.Errorf("error writing saved plan: %w", err)
+			return nil, fmt.Errorf("error writing saved plan: %w", err)
 		}
 	}
 
-	if err := a.tf.Apply(ctx, input.WorkspaceName, input.Dir, planFile, os.Stdout, os.Stderr); err != nil {
+	events, err := a.tf.Apply(ctx, input.WorkspaceName, input.Dir, planFile, os.Stdout, os.Stderr)
+	if err != nil {
 		logger.Error("Error applying workspace", "error", err)
-		return err
+		return nil, err
 	}
 
-	return nil
+	return events, nil
 }

@@ -17,63 +17,14 @@
 package cmd
 
 import (
-	"fmt"
-	"path/filepath"
-
-	gh "github.com/mrsimonemms/golang-helpers"
 	"github.com/spf13/cobra"
-	"github.com/spf13/viper"
+	"github.com/tofee-iac/tofee/pkg/tofu"
 	"github.com/tofee-iac/tofee/pkg/workflows"
 	temporal "github.com/zigflow/helpers"
 )
 
-func checkFilePathValid(filePath string) (*string, error) {
-	if filePath == "" {
-		return nil, gh.FatalError{
-			Msg: "File path is required",
-		}
-	}
-
-	absPath, err := filepath.Abs(filePath)
-	if err != nil {
-		return nil, gh.FatalError{
-			Cause: err,
-			Msg:   "Error resolving file path",
-		}
-	}
-
-	return new(absPath), nil
-}
-
-// addFilePathFlag registers the --file-path flag shared by commands that read
-// OpenTofu configuration.
-func addFilePathFlag(cmd *cobra.Command, filePath *string) {
-	viper.SetDefault("file_path", ".")
-	cmd.Flags().StringVarP(
-		filePath, "file-path", "f",
-		viper.GetString("file_path"), "Path to Terraform files",
-	)
-}
-
-// resolveFilePathFlag returns a PreRunE hook that validates the --file-path
-// value and replaces it with its absolute path.
-func resolveFilePathFlag(filePath *string) func(cmd *cobra.Command, args []string) error {
-	return func(cmd *cobra.Command, args []string) error {
-		if len(args) == 0 {
-			f, err := checkFilePathValid(*filePath)
-			if err != nil {
-				return err
-			}
-
-			*filePath = *f
-		}
-
-		return nil
-	}
-}
-
 type applyCmdOpts struct {
-	FilePath string
+	commonOpts
 }
 
 func applyCmd(opts *applyCmdOpts, temporalOpts *temporal.TemporalOpts) func(cmd *cobra.Command, args []string) error {
@@ -95,13 +46,15 @@ func applyCmd(opts *applyCmdOpts, temporalOpts *temporal.TemporalOpts) func(cmd 
 				PlanID:   planID,
 			},
 		)
-		if err != nil {
-			return err
+		uiResult := &tofu.UIResult{
+			Operation: tofu.OperationApply,
+			PlanID:    planID,
+		}
+		if result != nil {
+			uiResult.Events = result.Events
 		}
 
-		fmt.Printf("%+v\n", result)
-
-		return nil
+		return opts.renderResult(cmd, uiResult, err)
 	}
 }
 
@@ -112,11 +65,11 @@ func newApplyCmd(temporalOpts *temporal.TemporalOpts) *cobra.Command {
 		Use:     "apply [plan-id]",
 		Short:   "Creates or updates infrastructure",
 		Args:    cobra.MaximumNArgs(1),
-		PreRunE: resolveFilePathFlag(&opts.FilePath),
+		PreRunE: opts.preRunE,
 		RunE:    applyCmd(&opts, temporalOpts),
 	}
 
-	addFilePathFlag(cmd, &opts.FilePath)
+	opts.addFlags(cmd)
 
 	return cmd
 }

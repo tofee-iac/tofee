@@ -17,15 +17,14 @@
 package cmd
 
 import (
-	"fmt"
-
 	"github.com/spf13/cobra"
+	"github.com/tofee-iac/tofee/pkg/tofu"
 	"github.com/tofee-iac/tofee/pkg/workflows"
 	temporal "github.com/zigflow/helpers"
 )
 
 type planCmdOpts struct {
-	FilePath string
+	commonOpts
 }
 
 func planCmd(opts *planCmdOpts, temporalOpts *temporal.TemporalOpts) func(cmd *cobra.Command, args []string) error {
@@ -41,13 +40,15 @@ func planCmd(opts *planCmdOpts, temporalOpts *temporal.TemporalOpts) func(cmd *c
 				FilePath: opts.FilePath,
 			},
 		)
-		if err != nil {
-			return err
+		uiResult := &tofu.UIResult{
+			Operation: tofu.OperationPlan,
+		}
+		if result != nil {
+			uiResult.PlanID = result.WorkflowID
+			uiResult.Events = result.Events
 		}
 
-		fmt.Printf("%+v\n", result.WorkflowID)
-
-		return nil
+		return opts.renderResult(cmd, uiResult, err)
 	}
 }
 
@@ -57,11 +58,11 @@ func newPlanCmd(temporalOpts *temporal.TemporalOpts) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:     "plan",
 		Short:   "Generate an execution plan",
-		PreRunE: resolveFilePathFlag(&opts.FilePath),
+		PreRunE: opts.preRunE,
 		RunE:    planCmd(&opts, temporalOpts),
 	}
 
-	addFilePathFlag(cmd, &opts.FilePath)
+	opts.addFlags(cmd)
 
 	return cmd
 }

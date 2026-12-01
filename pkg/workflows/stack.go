@@ -25,6 +25,7 @@ import (
 	"uuid"
 
 	"github.com/tofee-iac/tofee/pkg/activities"
+	"github.com/tofee-iac/tofee/pkg/tofu"
 	"github.com/tofee-iac/tofee/pkg/utils"
 	enumspb "go.temporal.io/api/enums/v1"
 	"go.temporal.io/sdk/client"
@@ -67,7 +68,9 @@ type ApplyInput struct {
 	PlanID   string `json:"planId"`
 }
 
-type ApplyResult struct{}
+type ApplyResult struct {
+	Events tofu.UIEvents `json:"events"`
+}
 
 func StackStartWorkflowOptions(workspaceName string) client.StartWorkflowOptions {
 	workflowID := fmt.Sprintf("workspace:%s", workspaceName)
@@ -104,35 +107,12 @@ func StackWorkflow(ctx workflow.Context, state *stackState) error {
 		return err
 	}
 
-	planReadyChannel := workflow.GetSignalChannel(ctx, StackWorkflowPlanReadySignal)
-	workflow.Go(ctx, func(ctx workflow.Context) {
-		for {
-			var notification PlanReady
-			planReadyChannel.Receive(ctx, &notification)
-
-			if ctx.Err() != nil {
-				return
-			}
-
-			stackWorkflowPlanReadySignalHandler(ctx, state, notification)
-		}
-	})
-
 	logger.Info("Workspace running and awaiting commands", "workspace", workspaceName)
 	if err := workflow.Await(ctx, func() bool {
 		return (state.ContinueAsNewRequested || state.DeleteRequested) &&
 			workflow.AllHandlersFinished(ctx)
 	}); err != nil {
 		return fmt.Errorf("error waiting for workflow to complete: %w", err)
-	}
-
-	for {
-		var notification PlanReady
-		if !planReadyChannel.ReceiveAsync(&notification) {
-			break
-		}
-
-		stackWorkflowPlanReadySignalHandler(ctx, state, notification)
 	}
 
 	if state.DeleteRequested {
@@ -332,7 +312,11 @@ func stackWorkflowApplyUpdateHandler(ctx workflow.Context, state *stackState, in
 
 	applySucceeded := false
 	defer func() {
-		retErr = errors.Join(retErr, finishStackWorkflowApply(ctx, state, input.PlanID, applySucceeded))
+		if finishErr := finishStackWorkflowApply(ctx, state, input.PlanID, applySucceeded); retErr == nil {
+			retErr = finishErr
+		} else if finishErr != nil {
+			retErr = fmt.Errorf("apply finalisation also failed (%v): %w", finishErr, retErr)
+		}
 	}()
 
 	ctx = workflow.WithActivityOptions(ctx, workflow.ActivityOptions{
@@ -399,11 +383,12 @@ func stackWorkflowApplyUpdateHandler(ctx workflow.Context, state *stackState, in
 		applyInput.Plan = savedPlan.Plan
 	}
 
+	var events tofu.UIEvents
 	if err := workflow.ExecuteActivity(
 		ctx,
 		a.Apply,
 		applyInput,
-	).Get(ctx, nil); err != nil {
+	).Get(ctx, &events); err != nil {
 		logger.Error("Error executing apply activity", "error", err)
 		return nil, err
 	}
@@ -411,7 +396,9 @@ func stackWorkflowApplyUpdateHandler(ctx workflow.Context, state *stackState, in
 	applySucceeded = true
 	state.ContinueAsNewRequested = true
 
-	return nil, nil
+	return &ApplyResult{
+		Events: events,
+	}, nil
 }
 
 func getStackWorkflowApplyPlan(ctx workflow.Context, state *stackState, planID string) (*activities.GetPlanResult, error) {
@@ -525,8 +512,7 @@ func stackWorkflowPlanUpdateHandler(ctx workflow.Context, state *stackState, inp
 		ParentClosePolicy: enumspb.PARENT_CLOSE_POLICY_ABANDON,
 	})
 
-	var execution workflow.Execution
-	if err := workflow.ExecuteChildWorkflow(
+	child := workflow.ExecuteChildWorkflow(
 		childCtx,
 		PlanWorkflow,
 		&PlanState{
@@ -534,23 +520,22 @@ func stackWorkflowPlanUpdateHandler(ctx workflow.Context, state *stackState, inp
 			RevisionID:    revisionID,
 			FilePath:      input.FilePath,
 		},
-	).
-		GetChildWorkflowExecution().
-		Get(childCtx, &execution); err != nil {
+	)
+
+	var execution workflow.Execution
+	if err := child.GetChildWorkflowExecution().Get(ctx, &execution); err != nil {
 		return nil, fmt.Errorf("error starting plan workflow: %w", err)
 	}
 
 	state.PlanWorkflowIDs = append(state.PlanWorkflowIDs, execution.ID)
 
-	// Starting the child yields, so its revision may already have been superseded.
-	if state.RevisionID == nil || revisionID == nil || revisionID.Compare(*state.RevisionID) != 0 {
+	if state.RevisionID == nil || revisionID == nil ||
+		revisionID.Compare(*state.RevisionID) != 0 {
 		err := invalidateStackWorkflowPlan(ctx, state, execution.ID)
 		return nil, errors.Join(fmt.Errorf("plan is stale"), err)
 	}
 
-	return &PlanResult{
-		WorkflowID: execution.ID,
-	}, nil
+	return waitForStackWorkflowPlan(ctx, state, execution.ID, child)
 }
 
 func stackWorkflowPlanUpdateValidator(ctx workflow.Context, state *stackState, input *PlanInput) error {
@@ -664,4 +649,56 @@ func stackWorkflowWriteStateUpdateHandler(ctx workflow.Context, state *stackStat
 	}
 
 	return true, nil
+}
+
+func waitForStackWorkflowPlan(
+	ctx workflow.Context,
+	state *stackState,
+	planID string,
+	child workflow.ChildWorkflowFuture,
+) (*PlanResult, error) {
+	var notification PlanReady
+	var waitErr error
+
+	readyChannel := workflow.GetSignalChannel(ctx, planReadySignalName(planID))
+	selector := workflow.NewSelector(ctx)
+
+	selector.AddReceive(readyChannel, func(channel workflow.ReceiveChannel, _ bool) {
+		channel.Receive(ctx, &notification)
+	})
+
+	selector.AddFuture(child, func(future workflow.Future) {
+		if err := future.Get(ctx, nil); err != nil {
+			waitErr = fmt.Errorf("plan %q failed: %w", planID, err)
+			return
+		}
+
+		waitErr = fmt.Errorf("plan %q completed before becoming ready", planID)
+	})
+
+	selector.AddReceive(ctx.Done(), func(_ workflow.ReceiveChannel, _ bool) {
+		waitErr = ctx.Err()
+	})
+
+	selector.Select(ctx)
+
+	if waitErr != nil {
+		return nil, waitErr
+	}
+
+	if notification.WorkflowID != planID || notification.RevisionID == nil {
+		return nil, fmt.Errorf("invalid readiness notification for plan %q", planID)
+	}
+
+	if state.RevisionID == nil ||
+		notification.RevisionID.Compare(*state.RevisionID) != 0 {
+		return nil, fmt.Errorf("plan is stale")
+	}
+
+	stackWorkflowPlanReadySignalHandler(ctx, state, notification)
+
+	return &PlanResult{
+		WorkflowID: planID,
+		Events:     notification.Events,
+	}, nil
 }
