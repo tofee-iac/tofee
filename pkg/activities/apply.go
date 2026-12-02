@@ -22,8 +22,10 @@ import (
 	"os"
 	"path/filepath"
 
+	"github.com/tofee-iac/tofee/pkg/tofeeerrors"
 	"github.com/tofee-iac/tofee/pkg/tofu"
 	"go.temporal.io/sdk/activity"
+	"go.temporal.io/sdk/temporal"
 )
 
 type ApplyInput struct {
@@ -49,7 +51,14 @@ func (a *Activities) Apply(ctx context.Context, input *ApplyInput) (tofu.UIEvent
 	events, err := a.tf.Apply(ctx, input.WorkspaceName, input.Dir, planFile, os.Stdout, os.Stderr)
 	if err != nil {
 		logger.Error("Error applying workspace", "error", err)
-		return nil, err
+		return nil, temporal.NewApplicationErrorWithCause(
+			"OpenTofu apply failed. Some resources may have changed.",
+			tofeeerrors.TypeApplyFailed,
+			err,
+			tofeeerrors.ApplyFailureDetails{
+				Events: events,
+			},
+		)
 	}
 
 	return events, nil

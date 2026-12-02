@@ -92,14 +92,23 @@ func (r *UIResult) renderFailure(writer io.Writer) error {
 
 	data := fmt.Appendf(nil, "%s failed.\n", label)
 
+	hasResourceResults := slices.ContainsFunc(r.Events, func(event UIEvent) bool {
+		return event.Hook != nil &&
+			(event.Type == eventApplyComplete || event.Type == eventApplyErrored)
+	})
+
+	if r.Operation == OperationApply && hasResourceResults {
+		data = append(data, '\n')
+		data = append(data, r.Events.resourceTable(true)...)
+	}
+
 	if r.PlanID != "" {
 		data = fmt.Appendf(data, "\nPlan ID: %s\n", r.PlanID)
 	}
 
 	data = fmt.Appendf(data, "Reason: %s\n", r.Error.Message)
 
-	_, err := writer.Write(data)
-	return err
+	return writeUITable(writer, data)
 }
 
 func (r *UIResult) renderTable(writer io.Writer) error {
@@ -111,7 +120,7 @@ func (r *UIResult) renderTable(writer io.Writer) error {
 			summary = event.Changes
 		}
 
-		if event.Type == "apply_complete" || event.Type == eventApplyErrored {
+		if event.Type == eventApplyComplete || event.Type == eventApplyErrored {
 			applying = true
 		}
 	}
@@ -141,16 +150,7 @@ func (r *UIResult) renderTable(writer io.Writer) error {
 		data = fmt.Appendf(data, "\nPlan ID: %s\n", r.PlanID)
 	}
 
-	table := tabwriter.NewWriter(writer, 0, 4, 2, ' ', 0)
-	if _, err := table.Write(data); err != nil {
-		return fmt.Errorf("write result table: %w", err)
-	}
-
-	if err := table.Flush(); err != nil {
-		return fmt.Errorf("flush result table: %w", err)
-	}
-
-	return nil
+	return writeUITable(writer, data)
 }
 
 func (e UIEvents) resourceTable(applying bool) []byte {
@@ -170,7 +170,7 @@ func (e UIEvents) resourceTable(applying bool) []byte {
 			}
 			change = event.Change
 
-		case "apply_complete", eventApplyErrored:
+		case eventApplyComplete, eventApplyErrored:
 			if !applying {
 				continue
 			}
@@ -311,4 +311,18 @@ func decodeUIEvents(reader io.Reader) (UIEvents, error) {
 
 		events = append(events, event)
 	}
+}
+
+func writeUITable(writer io.Writer, data []byte) error {
+	table := tabwriter.NewWriter(writer, 0, 4, 2, ' ', 0)
+
+	if _, err := table.Write(data); err != nil {
+		return fmt.Errorf("write result table: %w", err)
+	}
+
+	if err := table.Flush(); err != nil {
+		return fmt.Errorf("flush result table: %w", err)
+	}
+
+	return nil
 }
