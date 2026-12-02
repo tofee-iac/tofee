@@ -28,7 +28,7 @@ import (
 	"github.com/spf13/viper"
 	"github.com/tofee-iac/tofee/pkg/activities"
 	"github.com/tofee-iac/tofee/pkg/state"
-	"github.com/tofee-iac/tofee/pkg/tofeeerrors"
+	"github.com/tofee-iac/tofee/pkg/tofee"
 	"github.com/tofee-iac/tofee/pkg/workflows"
 	temporal "github.com/zigflow/helpers"
 	"go.temporal.io/sdk/contrib/sysinfo"
@@ -66,7 +66,7 @@ func runCmd(opts *runCmdOpts, temporalOpts *temporal.TemporalOpts) func(cmd *cob
 		if err != nil {
 			return gh.FatalError{
 				Cause: err,
-				Msg:   tofeeerrors.ErrUnableToCreateClient,
+				Msg:   tofee.ErrUnableToCreateClient,
 			}
 		}
 		defer c.Close()

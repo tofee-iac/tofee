@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 
-package tofeeerrors
+package tofee
 
 const (
 	ErrUnableToCreateClient = "Unable to create client"

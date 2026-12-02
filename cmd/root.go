@@ -29,7 +29,7 @@ import (
 	"github.com/spf13/cobra"
 	"github.com/spf13/viper"
 	"github.com/tofee-iac/tofee/cmd/workspace"
-	"github.com/tofee-iac/tofee/pkg/tofeeerrors"
+	"github.com/tofee-iac/tofee/pkg/tofee"
 	"github.com/tofee-iac/tofee/pkg/tofu"
 	temporal "github.com/zigflow/helpers"
 	"gopkg.in/natefinch/lumberjack.v2"
@@ -83,9 +83,9 @@ func (c *commonOpts) renderResult(cmd *cobra.Command, result *tofu.UIResult, ope
 	if operationErr != nil {
 		log.Debug().Err(operationErr).Msg("Operation failed")
 		result.Status = "failed"
-		result.Error = tofeeerrors.OperationUIError(operationErr)
+		result.Error = tofee.OperationUIError(operationErr)
 
-		events, err := tofeeerrors.ApplyFailureEvents(operationErr)
+		events, err := tofee.ApplyFailureEvents(operationErr)
 		if err != nil {
 			log.Warn().Err(err).Msg("Unable to recover failed apply events")
 		} else if events != nil {
