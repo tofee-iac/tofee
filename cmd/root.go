@@ -20,6 +20,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 
 	gh "github.com/mrsimonemms/golang-helpers"
@@ -28,10 +29,10 @@ import (
 	"github.com/spf13/cobra"
 	"github.com/spf13/viper"
 	"github.com/tofee-iac/tofee/cmd/workspace"
-	"github.com/tofee-iac/tofee/pkg/logging"
 	"github.com/tofee-iac/tofee/pkg/tofeeerrors"
 	"github.com/tofee-iac/tofee/pkg/tofu"
 	temporal "github.com/zigflow/helpers"
+	"gopkg.in/natefinch/lumberjack.v2"
 )
 
 type commonOpts struct {
@@ -121,7 +122,37 @@ func checkFilePathValid(filePath string) (*string, error) {
 	return new(absPath), nil
 }
 
-func newRootCmd() *cobra.Command {
+func logPath() (string, error) {
+	switch runtime.GOOS {
+	case "windows":
+		dir, err := os.UserCacheDir()
+		if err != nil {
+			return "", fmt.Errorf("resolve local app data directory: %w", err)
+		}
+		return filepath.Join(dir, "tofee", "logs", "tofee.log"), nil
+
+	case "darwin":
+		dir, err := os.UserHomeDir()
+		if err != nil {
+			return "", fmt.Errorf("resolve home directory: %w", err)
+		}
+		return filepath.Join(dir, "Library", "Logs", "tofee", "tofee.log"), nil
+
+	default:
+		// XDG paths must be absolute; ignore relative values.
+		if dir := os.Getenv("XDG_STATE_HOME"); filepath.IsAbs(dir) {
+			return filepath.Join(dir, "tofee", "tofee.log"), nil
+		}
+
+		dir, err := os.UserHomeDir()
+		if err != nil {
+			return "", fmt.Errorf("resolve home directory: %w", err)
+		}
+		return filepath.Join(dir, ".local", "state", "tofee", "tofee.log"), nil
+	}
+}
+
+func newRootCmd() (cmd *cobra.Command, closeLogger func() error) {
 	viper.AutomaticEnv()
 
 	var opts struct {
@@ -131,6 +162,10 @@ func newRootCmd() *cobra.Command {
 
 	var runCommand *cobra.Command
 
+	logWriterClose := func() error {
+		return nil
+	}
+
 	rootCmd := &cobra.Command{
 		Use:           "tofee",
 		Short:         "Durable infrastructure as code",
@@ -138,10 +173,26 @@ func newRootCmd() *cobra.Command {
 		SilenceErrors: true,
 		Version:       Version,
 		PersistentPreRunE: func(cmd *cobra.Command, args []string) error {
-			log.Logger = logging.NewCommandLogger(
-				cmd.ErrOrStderr(),
-				cmd == runCommand,
-			)
+			if cmd != runCommand {
+				f, err := logPath()
+				if err != nil {
+					return gh.FatalError{
+						Cause: err,
+						Msg:   "Unable to determine log file path",
+					}
+				}
+
+				writer := &lumberjack.Logger{
+					Filename:   f,
+					MaxSize:    10, // MB
+					MaxBackups: 3,
+					MaxAge:     7, // Days
+					Compress:   true,
+				}
+				logWriterClose = writer.Close
+
+				log.Logger = zerolog.New(writer).With().Timestamp().Logger()
+			}
 
 			level, err := zerolog.ParseLevel(opts.LogLevel)
 			if err != nil {
@@ -173,13 +224,18 @@ func newRootCmd() *cobra.Command {
 		workspace.New(temporalOpts),
 	)
 
-	return rootCmd
+	return rootCmd, func() error {
+		return logWriterClose()
+	}
 }
 
 func Execute() {
-	log.Logger = logging.NewCommandLogger(os.Stderr, false)
+	rootCmd, closeLogger := newRootCmd()
 
-	if err := newRootCmd().Execute(); err != nil {
-		os.Exit(gh.HandleFatalError(err))
+	exitCode := gh.HandleFatalError(rootCmd.Execute())
+	_ = closeLogger()
+
+	if exitCode != 0 {
+		os.Exit(exitCode)
 	}
 }

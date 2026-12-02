@@ -18,6 +18,7 @@ package cmd
 
 import (
 	"context"
+	"fmt"
 
 	gh "github.com/mrsimonemms/golang-helpers"
 	"github.com/rs/zerolog/log"
@@ -49,6 +50,9 @@ func updateStackWorkflow[R any](
 		}
 	}
 	defer c.Close()
+
+	log.Info().Msg("Doing a thing")
+	fmt.Println(2222)
 
 	updateOptions := client.UpdateWorkflowOptions{
 		Args:         []any{input},
