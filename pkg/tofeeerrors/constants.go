@@ -21,6 +21,7 @@ const (
 )
 
 const (
+	TypeApplyFailed     = "ApplyFailed"
 	TypeInvalidPlanID   = "InvalidPlanID"
 	TypeInvalidPlan     = "InvalidPlan"
 	TypeOperationFailed = "OperationFailed"

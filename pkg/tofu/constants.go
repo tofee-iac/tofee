@@ -27,7 +27,10 @@ const (
 	OperationApply = "apply"
 )
 
-const eventApplyErrored = "apply_errored"
+const (
+	eventApplyComplete = "apply_complete"
+	eventApplyErrored  = "apply_errored"
+)
 
 var OutputTypes = []UIOutput{
 	OutputTable,
