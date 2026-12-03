@@ -46,7 +46,7 @@ binary, which can be helpful for debugging and support purposes.`,
 				}
 			}
 
-			fmt.Printf(
+			_, _ = fmt.Fprintf(cmd.OutOrStdout(),
 				"OpenTofu: %s\nVersion: %s\nGit commit: %s\n",
 				tofuVersion,
 				Version,

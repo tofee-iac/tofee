@@ -29,7 +29,10 @@ type applyCmdOpts struct {
 
 func applyCmd(opts *applyCmdOpts, temporalOpts *temporal.TemporalOpts) func(cmd *cobra.Command, args []string) error {
 	return func(cmd *cobra.Command, args []string) error {
-		workspaceName := "default"
+		workspaceName, err := getWorkspaceName()
+		if err != nil {
+			return err
+		}
 
 		var planID string
 		if len(args) > 0 {

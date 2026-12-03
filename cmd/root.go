@@ -20,7 +20,6 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"runtime"
 	"slices"
 
 	gh "github.com/mrsimonemms/golang-helpers"
@@ -34,6 +33,8 @@ import (
 	temporal "github.com/zigflow/helpers"
 	"gopkg.in/natefinch/lumberjack.v2"
 )
+
+var loggingToFile bool
 
 type commonOpts struct {
 	FilePath string
@@ -122,34 +123,16 @@ func checkFilePathValid(filePath string) (*string, error) {
 	return new(absPath), nil
 }
 
-func logPath() (string, error) {
-	switch runtime.GOOS {
-	case "windows":
-		dir, err := os.UserCacheDir()
-		if err != nil {
-			return "", fmt.Errorf("resolve local app data directory: %w", err)
+func getWorkspaceName() (string, error) {
+	workspaceName, err := tofee.GetWorkspaceName()
+	if err != nil {
+		return "", gh.FatalError{
+			Cause: err,
+			Msg:   "Unable to determine workspace name",
 		}
-		return filepath.Join(dir, "tofee", "logs", "tofee.log"), nil
-
-	case "darwin":
-		dir, err := os.UserHomeDir()
-		if err != nil {
-			return "", fmt.Errorf("resolve home directory: %w", err)
-		}
-		return filepath.Join(dir, "Library", "Logs", "tofee", "tofee.log"), nil
-
-	default:
-		// XDG paths must be absolute; ignore relative values.
-		if dir := os.Getenv("XDG_STATE_HOME"); filepath.IsAbs(dir) {
-			return filepath.Join(dir, "tofee", "tofee.log"), nil
-		}
-
-		dir, err := os.UserHomeDir()
-		if err != nil {
-			return "", fmt.Errorf("resolve home directory: %w", err)
-		}
-		return filepath.Join(dir, ".local", "state", "tofee", "tofee.log"), nil
 	}
+
+	return workspaceName, nil
 }
 
 func newRootCmd() (cmd *cobra.Command, closeLogger func() error) {
@@ -174,7 +157,7 @@ func newRootCmd() (cmd *cobra.Command, closeLogger func() error) {
 		Version:       Version,
 		PersistentPreRunE: func(cmd *cobra.Command, args []string) error {
 			if cmd != runCommand {
-				f, err := logPath()
+				f, err := tofee.GetLogPath()
 				if err != nil {
 					return gh.FatalError{
 						Cause: err,
@@ -190,6 +173,7 @@ func newRootCmd() (cmd *cobra.Command, closeLogger func() error) {
 					Compress:   true,
 				}
 				logWriterClose = writer.Close
+				loggingToFile = true
 
 				log.Logger = zerolog.New(writer).With().Timestamp().Logger()
 			}
@@ -199,6 +183,13 @@ func newRootCmd() (cmd *cobra.Command, closeLogger func() error) {
 				return err
 			}
 			zerolog.SetGlobalLevel(level)
+
+			if err := tofee.EnsureTofeeDir(); err != nil {
+				return gh.FatalError{
+					Cause: err,
+					Msg:   "Unable to ensure tofee directory exists",
+				}
+			}
 
 			return nil
 		},
@@ -232,7 +223,12 @@ func newRootCmd() (cmd *cobra.Command, closeLogger func() error) {
 func Execute() {
 	rootCmd, closeLogger := newRootCmd()
 
-	exitCode := gh.HandleFatalError(rootCmd.Execute())
+	err := rootCmd.Execute()
+	if err != nil && loggingToFile {
+		_, _ = fmt.Fprintf(rootCmd.ErrOrStderr(), "Error: %v\n", err)
+	}
+
+	exitCode := gh.HandleFatalError(err)
 	_ = closeLogger()
 
 	if exitCode != 0 {

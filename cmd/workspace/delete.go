@@ -17,6 +17,7 @@
 package workspace
 
 import (
+	"errors"
 	"fmt"
 
 	gh "github.com/mrsimonemms/golang-helpers"
@@ -25,6 +26,7 @@ import (
 	"github.com/tofee-iac/tofee/pkg/tofee"
 	"github.com/tofee-iac/tofee/pkg/workflows"
 	temporal "github.com/zigflow/helpers"
+	"go.temporal.io/api/serviceerror"
 	"go.temporal.io/sdk/client"
 )
 
@@ -35,6 +37,18 @@ func newDeleteCmd(temporalOpts *temporal.TemporalOpts) *cobra.Command {
 		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			workspaceName := args[0]
+
+			currentWorkspace, err := getWorkspaceName()
+			if err != nil {
+				return err
+			}
+
+			if workspaceName == currentWorkspace {
+				return gh.FatalError{
+					Cause: nil,
+					Msg:   "Cannot delete the currently selected workspace. Please select a different workspace first.",
+				}
+			}
 
 			c, err := temporal.NewConnection(
 				append(
@@ -50,24 +64,31 @@ func newDeleteCmd(temporalOpts *temporal.TemporalOpts) *cobra.Command {
 			}
 			defer c.Close()
 
-			updateOptions := client.UpdateWorkflowOptions{
+			handler, err := c.UpdateWorkflow(cmd.Context(), client.UpdateWorkflowOptions{
+				WorkflowID:   workflows.GetWorkflowIDFromWorkspaceName(workspaceName),
 				UpdateName:   workflows.StackWorkflowDeleteUpdate,
-				WaitForStage: client.WorkflowUpdateStageAccepted,
+				WaitForStage: client.WorkflowUpdateStageCompleted,
+			})
+			if err != nil {
+				if _, ok := errors.AsType[*serviceerror.NotFound](err); ok {
+					_, _ = fmt.Fprintf(cmd.OutOrStdout(), "Workspace '%s' already deleted\n", workspaceName)
+					return nil
+				}
+
+				return gh.FatalError{
+					Cause: err,
+					Msg:   "Unable to trigger workspace deletion",
+				}
 			}
 
-			startWorkflowOp := c.NewWithStartWorkflowOperation(
-				workflows.StackStartWorkflowOptions(workspaceName),
-				workflows.StackWorkflow,
-				nil,
-			)
-			if _, err := c.UpdateWithStartWorkflow(cmd.Context(), client.UpdateWithStartWorkflowOptions{
-				StartWorkflowOperation: startWorkflowOp,
-				UpdateOptions:          updateOptions,
-			}); err != nil {
-				return fmt.Errorf("error executing the delete workspace command: %w", err)
+			if err := handler.Get(cmd.Context(), nil); err != nil {
+				return gh.FatalError{
+					Cause: err,
+					Msg:   "Unable to delete workspace",
+				}
 			}
 
-			fmt.Printf("Deleted workspace: %s\n", workspaceName)
+			_, _ = fmt.Fprintf(cmd.OutOrStdout(), "Deleted workspace: %s\n", workspaceName)
 
 			return nil
 		},

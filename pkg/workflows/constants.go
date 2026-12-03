@@ -30,6 +30,11 @@ var (
 )
 
 const (
+	WorkflowNamePlan  = "PlanWorkflow"
+	WorkflowNameStack = "StackWorkflow"
+)
+
+const (
 	StackWorkflowApplyUpdate       = "applyUpdate"
 	StackWorkflowDeleteUpdate      = "deleteUpdate"
 	StackWorkflowDeleteStateUpdate = "deleteState"

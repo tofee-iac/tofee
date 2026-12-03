@@ -29,7 +29,7 @@ import (
 
 func newNewCmd(temporalOpts *temporal.TemporalOpts) *cobra.Command {
 	return &cobra.Command{
-		Use:   "new",
+		Use:   "new <workspace-name>",
 		Short: "Create a new workspace",
 		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -65,7 +65,14 @@ func newNewCmd(temporalOpts *temporal.TemporalOpts) *cobra.Command {
 				}
 			}
 
-			fmt.Printf("Created workspace: %s\n", workspaceName)
+			if err := tofee.SetWorkspaceName(workspaceName); err != nil {
+				return gh.FatalError{
+					Cause: err,
+					Msg:   "Unable to set workspace name",
+				}
+			}
+
+			_, _ = fmt.Fprintf(cmd.OutOrStdout(), "Created workspace: %s\n", workspaceName)
 
 			return nil
 		},

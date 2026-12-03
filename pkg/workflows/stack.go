@@ -21,6 +21,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strings"
 	"time"
 	"uuid"
 
@@ -72,8 +73,22 @@ type ApplyResult struct {
 	Events tofu.UIEvents `json:"events"`
 }
 
+const workspacePrefix = "workspace:"
+
+func GetWorkspaceNameFromWorkflowID(workflowID string) (string, error) {
+	if !strings.HasPrefix(workflowID, workspacePrefix) {
+		return "", fmt.Errorf("invalid workflow ID: %s", workflowID)
+	}
+
+	return strings.TrimPrefix(workflowID, workspacePrefix), nil
+}
+
+func GetWorkflowIDFromWorkspaceName(workspaceName string) string {
+	return fmt.Sprintf("%s%s", workspacePrefix, workspaceName)
+}
+
 func StackStartWorkflowOptions(workspaceName string) client.StartWorkflowOptions {
-	workflowID := fmt.Sprintf("workspace:%s", workspaceName)
+	workflowID := GetWorkflowIDFromWorkspaceName(workspaceName)
 
 	return client.StartWorkflowOptions{
 		ID:                       workflowID,

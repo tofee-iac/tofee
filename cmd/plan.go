@@ -29,7 +29,10 @@ type planCmdOpts struct {
 
 func planCmd(opts *planCmdOpts, temporalOpts *temporal.TemporalOpts) func(cmd *cobra.Command, args []string) error {
 	return func(cmd *cobra.Command, args []string) error {
-		workspaceName := "default"
+		workspaceName, err := getWorkspaceName()
+		if err != nil {
+			return err
+		}
 
 		result, err := updateStackWorkflow[workflows.PlanResult](
 			cmd.Context(),

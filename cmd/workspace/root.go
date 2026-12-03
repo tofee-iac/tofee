@@ -17,9 +17,23 @@
 package workspace
 
 import (
+	gh "github.com/mrsimonemms/golang-helpers"
 	"github.com/spf13/cobra"
+	"github.com/tofee-iac/tofee/pkg/tofee"
 	temporal "github.com/zigflow/helpers"
 )
+
+func getWorkspaceName() (string, error) {
+	workspaceName, err := tofee.GetWorkspaceName()
+	if err != nil {
+		return "", gh.FatalError{
+			Cause: err,
+			Msg:   "Unable to determine workspace name",
+		}
+	}
+
+	return workspaceName, nil
+}
 
 func New(temporalOpts *temporal.TemporalOpts) *cobra.Command {
 	rootCmd := &cobra.Command{
@@ -31,6 +45,8 @@ func New(temporalOpts *temporal.TemporalOpts) *cobra.Command {
 		newDeleteCmd(temporalOpts),
 		newListCmd(temporalOpts),
 		newNewCmd(temporalOpts),
+		newSelectCmd(),
+		newShowCmd(),
 	)
 
 	return rootCmd

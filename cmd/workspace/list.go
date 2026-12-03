@@ -25,37 +25,44 @@ import (
 	"github.com/spf13/cobra"
 	"github.com/spf13/viper"
 	"github.com/tofee-iac/tofee/pkg/tofee"
+	"github.com/tofee-iac/tofee/pkg/workflows"
 	temporal "github.com/zigflow/helpers"
 	"go.temporal.io/api/workflowservice/v1"
 	"sigs.k8s.io/yaml"
 )
 
 type workspaceData struct {
-	Name string `json:"name"`
+	Name   string `json:"name"`
+	Active bool   `json:"active"`
 }
 
-func listOutput(w []workspaceData) error {
+func listOutput(cmd *cobra.Command, w []workspaceData) error {
 	for _, a := range w {
-		fmt.Println(a.Name)
+		isActive := " "
+		if a.Active {
+			isActive = "*"
+		}
+
+		_, _ = fmt.Fprintf(cmd.OutOrStdout(), "%s %s\n", isActive, a.Name)
 	}
 	return nil
 }
 
-func jsonOutput(w []workspaceData) error {
-	payload, err := json.Marshal(w)
+func jsonOutput(cmd *cobra.Command, w []workspaceData) error {
+	payload, err := json.MarshalIndent(w, "", "  ")
 	if err != nil {
 		return err
 	}
-	fmt.Println(string(payload))
+	_, _ = fmt.Fprintf(cmd.OutOrStdout(), "%s\n", payload)
 	return nil
 }
 
-func yamlOutput(w []workspaceData) error {
+func yamlOutput(cmd *cobra.Command, w []workspaceData) error {
 	payload, err := yaml.Marshal(w)
 	if err != nil {
 		return err
 	}
-	fmt.Println(string(payload))
+	_, _ = fmt.Fprintf(cmd.OutOrStdout(), "%s", payload)
 	return nil
 }
 
@@ -67,8 +74,14 @@ func newListCmd(temporalOpts *temporal.TemporalOpts) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "list",
 		Short: "List Workspaces",
+		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
-			var outputFn func([]workspaceData) error
+			currentWorkspace, err := getWorkspaceName()
+			if err != nil {
+				return err
+			}
+
+			var outputFn func(*cobra.Command, []workspaceData) error
 
 			switch opts.Output {
 			case "list":
@@ -98,7 +111,10 @@ func newListCmd(temporalOpts *temporal.TemporalOpts) *cobra.Command {
 			request := &workflowservice.ListWorkflowExecutionsRequest{
 				Namespace: temporalOpts.Namespace,
 				PageSize:  1,
-				Query:     "ExecutionStatus = 'Running'",
+				Query: fmt.Sprintf(
+					"ExecutionStatus = 'Running' AND WorkflowType = '%s'",
+					workflows.WorkflowNameStack,
+				),
 			}
 
 			workflowList := make([]workspaceData, 0)
@@ -110,8 +126,14 @@ func newListCmd(temporalOpts *temporal.TemporalOpts) *cobra.Command {
 				}
 
 				for _, info := range response.Executions {
+					workspaceName, err := workflows.GetWorkspaceNameFromWorkflowID(info.Execution.WorkflowId)
+					if err != nil {
+						return fmt.Errorf("error getting workspace name: %w", err)
+					}
+
 					workflowList = append(workflowList, workspaceData{
-						Name: info.Execution.WorkflowId,
+						Name:   workspaceName,
+						Active: workspaceName == currentWorkspace,
 					})
 				}
 
@@ -121,7 +143,7 @@ func newListCmd(temporalOpts *temporal.TemporalOpts) *cobra.Command {
 				request.NextPageToken = response.NextPageToken
 			}
 
-			return outputFn(workflowList)
+			return outputFn(cmd, workflowList)
 		},
 	}
 
