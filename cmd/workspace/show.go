@@ -33,7 +33,7 @@ func newShowCmd() *cobra.Command {
 				return err
 			}
 
-			_, _ = fmt.Fprintf(cmd.OutOrStdout(), "%s\n", workspaceName)
+			fmt.Printf("%s\n", workspaceName)
 			return nil
 		},
 	}

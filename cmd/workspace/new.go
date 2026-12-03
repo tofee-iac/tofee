@@ -72,7 +72,7 @@ func newNewCmd(temporalOpts *temporal.TemporalOpts) *cobra.Command {
 				}
 			}
 
-			_, _ = fmt.Fprintf(cmd.OutOrStdout(), "Created workspace: %s\n", workspaceName)
+			fmt.Printf("Created workspace: %s\n", workspaceName)
 
 			return nil
 		},

@@ -17,6 +17,7 @@
 package cmd
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -225,7 +226,12 @@ func Execute() {
 
 	err := rootCmd.Execute()
 	if err != nil && loggingToFile {
-		_, _ = fmt.Fprintf(rootCmd.ErrOrStderr(), "Error: %v\n", err)
+		message := err.Error()
+		if fatalErr, ok := errors.AsType[gh.FatalError](err); ok && fatalErr.Msg != "" {
+			message = fatalErr.Msg
+		}
+
+		_, _ = fmt.Fprintf(rootCmd.ErrOrStderr(), "Error: %s\n", message)
 	}
 
 	exitCode := gh.HandleFatalError(err)

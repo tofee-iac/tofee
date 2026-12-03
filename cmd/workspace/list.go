@@ -18,7 +18,10 @@ package workspace
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
+	"io"
+	"slices"
 
 	gh "github.com/mrsimonemms/golang-helpers"
 	"github.com/rs/zerolog/log"
@@ -31,39 +34,77 @@ import (
 	"sigs.k8s.io/yaml"
 )
 
+const (
+	OutputList = "list"
+	OutputJSON = "json"
+	OutputYAML = "yaml"
+)
+
+type workspaceList []workspaceData
+
+func (w workspaceList) Render(writer io.Writer, format string) error {
+	switch format {
+	case OutputList:
+		errs := make([]error, 0)
+		for _, a := range w {
+			isActive := " "
+			if a.Active {
+				isActive = "*"
+			}
+
+			_, e := fmt.Fprintf(writer, "%s %s\n", isActive, a.Name)
+			if e != nil {
+				errs = append(errs, e)
+			}
+		}
+
+		if len(errs) > 0 {
+			return gh.FatalError{
+				Cause: errors.Join(errs...),
+				Msg:   "Error writing workspace list",
+			}
+		}
+
+		return nil
+
+	case OutputJSON:
+		encoder := json.NewEncoder(writer)
+		encoder.SetIndent("", "  ")
+		if err := encoder.Encode(w); err != nil {
+			return gh.FatalError{
+				Cause: err,
+				Msg:   "Error encoding JSON output",
+			}
+		}
+		return nil
+
+	case OutputYAML:
+		data, err := yaml.Marshal(w)
+		if err != nil {
+			return gh.FatalError{
+				Cause: err,
+				Msg:   "Error encoding YAML output",
+			}
+		}
+
+		if _, err = writer.Write(data); err != nil {
+			return gh.FatalError{
+				Cause: err,
+				Msg:   "Error writing YAML output",
+			}
+		}
+		return nil
+
+	default:
+		return gh.FatalError{
+			Msg: fmt.Sprintf("unknown output type: %s", format),
+		}
+	}
+}
+
 type workspaceData struct {
 	Name   string `json:"name"`
 	Active bool   `json:"active"`
-}
-
-func listOutput(cmd *cobra.Command, w []workspaceData) error {
-	for _, a := range w {
-		isActive := " "
-		if a.Active {
-			isActive = "*"
-		}
-
-		_, _ = fmt.Fprintf(cmd.OutOrStdout(), "%s %s\n", isActive, a.Name)
-	}
-	return nil
-}
-
-func jsonOutput(cmd *cobra.Command, w []workspaceData) error {
-	payload, err := json.MarshalIndent(w, "", "  ")
-	if err != nil {
-		return err
-	}
-	_, _ = fmt.Fprintf(cmd.OutOrStdout(), "%s\n", payload)
-	return nil
-}
-
-func yamlOutput(cmd *cobra.Command, w []workspaceData) error {
-	payload, err := yaml.Marshal(w)
-	if err != nil {
-		return err
-	}
-	_, _ = fmt.Fprintf(cmd.OutOrStdout(), "%s", payload)
-	return nil
 }
 
 func newListCmd(temporalOpts *temporal.TemporalOpts) *cobra.Command {
@@ -75,23 +116,24 @@ func newListCmd(temporalOpts *temporal.TemporalOpts) *cobra.Command {
 		Use:   "list",
 		Short: "List Workspaces",
 		Args:  cobra.NoArgs,
+		PreRunE: func(cmd *cobra.Command, args []string) error {
+			if !slices.Contains([]string{OutputList, OutputJSON, OutputYAML}, opts.Output) {
+				return gh.FatalError{
+					Msg: fmt.Sprintf(
+						"invalid output format %q: expected %s, %s or %s",
+						opts.Output, OutputList, OutputJSON, OutputYAML,
+					),
+				}
+			}
+			return nil
+		},
 		RunE: func(cmd *cobra.Command, args []string) error {
 			currentWorkspace, err := getWorkspaceName()
 			if err != nil {
-				return err
-			}
-
-			var outputFn func(*cobra.Command, []workspaceData) error
-
-			switch opts.Output {
-			case "list":
-				outputFn = listOutput
-			case "json":
-				outputFn = jsonOutput
-			case "yaml":
-				outputFn = yamlOutput
-			default:
-				return fmt.Errorf("unknown output type: %s", opts.Output)
+				return gh.FatalError{
+					Cause: err,
+					Msg:   "Error getting current workspace",
+				}
 			}
 
 			c, err := temporal.NewConnection(
@@ -117,18 +159,24 @@ func newListCmd(temporalOpts *temporal.TemporalOpts) *cobra.Command {
 				),
 			}
 
-			workflowList := make([]workspaceData, 0)
+			workflowList := make(workspaceList, 0)
 
 			for {
 				response, err := c.ListWorkflow(cmd.Context(), request)
 				if err != nil {
-					return fmt.Errorf("list running workflows: %w", err)
+					return gh.FatalError{
+						Cause: err,
+						Msg:   "Unable to list workspaces",
+					}
 				}
 
 				for _, info := range response.Executions {
 					workspaceName, err := workflows.GetWorkspaceNameFromWorkflowID(info.Execution.WorkflowId)
 					if err != nil {
-						return fmt.Errorf("error getting workspace name: %w", err)
+						return gh.FatalError{
+							Cause: err,
+							Msg:   "Error getting workspace name",
+						}
 					}
 
 					workflowList = append(workflowList, workspaceData{
@@ -143,11 +191,19 @@ func newListCmd(temporalOpts *temporal.TemporalOpts) *cobra.Command {
 				request.NextPageToken = response.NextPageToken
 			}
 
-			return outputFn(cmd, workflowList)
+			// If no running workflows are found, add the default workspace to the list
+			if len(workflowList) == 0 {
+				workflowList = append(workflowList, workspaceData{
+					Name:   tofee.DefaultWorkspaceName,
+					Active: currentWorkspace == tofee.DefaultWorkspaceName,
+				})
+			}
+
+			return workflowList.Render(cmd.OutOrStdout(), opts.Output)
 		},
 	}
 
-	viper.SetDefault("output", "list")
+	viper.SetDefault("output", OutputList)
 	cmd.Flags().StringVarP(
 		&opts.Output, "output", "o",
 		viper.GetString("output"), "Output format. One of (json, yaml, list)",

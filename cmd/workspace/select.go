@@ -39,7 +39,7 @@ func newSelectCmd() *cobra.Command {
 				}
 			}
 
-			_, _ = fmt.Fprintf(cmd.OutOrStdout(), "Workspace '%s' selected\n", workspaceName)
+			fmt.Printf("Workspace '%s' selected\n", workspaceName)
 			return nil
 		},
 	}

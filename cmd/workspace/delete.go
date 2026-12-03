@@ -71,7 +71,7 @@ func newDeleteCmd(temporalOpts *temporal.TemporalOpts) *cobra.Command {
 			})
 			if err != nil {
 				if _, ok := errors.AsType[*serviceerror.NotFound](err); ok {
-					_, _ = fmt.Fprintf(cmd.OutOrStdout(), "Workspace '%s' already deleted\n", workspaceName)
+					fmt.Printf("Workspace '%s' already deleted\n", workspaceName)
 					return nil
 				}
 
@@ -88,7 +88,7 @@ func newDeleteCmd(temporalOpts *temporal.TemporalOpts) *cobra.Command {
 				}
 			}
 
-			_, _ = fmt.Fprintf(cmd.OutOrStdout(), "Deleted workspace: %s\n", workspaceName)
+			fmt.Printf("Deleted workspace: %s\n", workspaceName)
 
 			return nil
 		},
