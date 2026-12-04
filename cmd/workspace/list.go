@@ -27,7 +27,6 @@ import (
 	"github.com/spf13/cobra"
 	"github.com/spf13/viper"
 	tmprl "github.com/tofee-iac/tofee/pkg/temporal"
-	"github.com/tofee-iac/tofee/pkg/tofee"
 	"github.com/tofee-iac/tofee/pkg/workflows"
 	temporal "github.com/zigflow/helpers"
 	"go.temporal.io/api/workflowservice/v1"
@@ -46,6 +45,14 @@ func (w workspaceList) Render(writer io.Writer, format string) error {
 	switch format {
 	case OutputList:
 		errs := make([]error, 0)
+
+		if len(w) == 0 {
+			_, e := fmt.Fprintln(writer, "No workspaces found")
+			if e != nil {
+				errs = append(errs, e)
+			}
+		}
+
 		for _, a := range w {
 			isActive := " "
 			if a.Active {
@@ -181,14 +188,6 @@ func newListCmd(temporalOpts *temporal.TemporalOpts) *cobra.Command {
 					break
 				}
 				request.NextPageToken = response.NextPageToken
-			}
-
-			// If no running workflows are found, add the default workspace to the list
-			if len(workflowList) == 0 {
-				workflowList = append(workflowList, workspaceData{
-					Name:   tofee.DefaultWorkspaceName,
-					Active: currentWorkspace == tofee.DefaultWorkspaceName,
-				})
 			}
 
 			return workflowList.Render(cmd.OutOrStdout(), opts.Output)
