@@ -17,6 +17,7 @@
 package workspace
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -30,6 +31,7 @@ import (
 	"github.com/tofee-iac/tofee/pkg/workflows"
 	temporal "github.com/zigflow/helpers"
 	"go.temporal.io/api/workflowservice/v1"
+	"go.temporal.io/sdk/client"
 	"sigs.k8s.io/yaml"
 )
 
@@ -149,45 +151,9 @@ func newListCmd(temporalOpts *temporal.TemporalOpts) *cobra.Command {
 			}
 			defer c.Close()
 
-			request := &workflowservice.ListWorkflowExecutionsRequest{
-				Namespace: temporalOpts.Namespace,
-				PageSize:  1,
-				Query: fmt.Sprintf(
-					"ExecutionStatus = 'Running' AND WorkflowType = '%s'",
-					workflows.WorkflowNameStack,
-				),
-			}
-
-			workflowList := make(workspaceList, 0)
-
-			for {
-				response, err := c.ListWorkflow(cmd.Context(), request)
-				if err != nil {
-					return gh.FatalError{
-						Cause: err,
-						Msg:   "Unable to list workspaces",
-					}
-				}
-
-				for _, info := range response.Executions {
-					workspaceName, err := workflows.GetWorkspaceNameFromWorkflowID(info.Execution.WorkflowId)
-					if err != nil {
-						return gh.FatalError{
-							Cause: err,
-							Msg:   "Error getting workspace name",
-						}
-					}
-
-					workflowList = append(workflowList, workspaceData{
-						Name:   workspaceName,
-						Active: workspaceName == currentWorkspace,
-					})
-				}
-
-				if len(response.NextPageToken) == 0 {
-					break
-				}
-				request.NextPageToken = response.NextPageToken
+			workflowList, err := getWorkflows(cmd.Context(), c, temporalOpts.Namespace, currentWorkspace)
+			if err != nil {
+				return err
 			}
 
 			return workflowList.Render(cmd.OutOrStdout(), opts.Output)
@@ -201,4 +167,49 @@ func newListCmd(temporalOpts *temporal.TemporalOpts) *cobra.Command {
 	)
 
 	return cmd
+}
+
+func getWorkflows(ctx context.Context, c client.Client, namespace, currentWorkspace string) (workspaceList, error) {
+	request := &workflowservice.ListWorkflowExecutionsRequest{
+		Namespace: namespace,
+		PageSize:  1,
+		Query: fmt.Sprintf(
+			"ExecutionStatus = 'Running' AND WorkflowType = '%s'",
+			workflows.WorkflowNameStack,
+		),
+	}
+
+	workflowList := make(workspaceList, 0)
+
+	for {
+		response, err := c.ListWorkflow(ctx, request)
+		if err != nil {
+			return nil, gh.FatalError{
+				Cause: err,
+				Msg:   "Unable to list workspaces",
+			}
+		}
+
+		for _, info := range response.Executions {
+			workspaceName, err := workflows.GetWorkspaceNameFromWorkflowID(info.Execution.WorkflowId)
+			if err != nil {
+				return nil, gh.FatalError{
+					Cause: err,
+					Msg:   "Error getting workspace name",
+				}
+			}
+
+			workflowList = append(workflowList, workspaceData{
+				Name:   workspaceName,
+				Active: workspaceName == currentWorkspace,
+			})
+		}
+
+		if len(response.NextPageToken) == 0 {
+			break
+		}
+		request.NextPageToken = response.NextPageToken
+	}
+
+	return workflowList, nil
 }

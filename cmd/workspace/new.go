@@ -26,6 +26,7 @@ import (
 	"github.com/tofee-iac/tofee/pkg/tofee"
 	"github.com/tofee-iac/tofee/pkg/workflows"
 	temporal "github.com/zigflow/helpers"
+	"go.temporal.io/api/enums/v1"
 )
 
 func newNewCmd(temporalOpts *temporal.TemporalOpts) *cobra.Command {
@@ -46,9 +47,26 @@ func newNewCmd(temporalOpts *temporal.TemporalOpts) *cobra.Command {
 				Str("workspace-name", workspaceName).
 				Msg("Creating new workspace")
 
+			workspaceList, err := getWorkflows(cmd.Context(), c, temporalOpts.Namespace, workspaceName)
+			if err != nil {
+				return err
+			}
+
+			for _, w := range workspaceList {
+				if w.Active {
+					return gh.FatalError{
+						Msg: fmt.Sprintf("Workspace %q already exists", w.Name),
+					}
+				}
+			}
+
+			startOptions := workflows.StackStartWorkflowOptions(workspaceName)
+			startOptions.WorkflowIDConflictPolicy = enums.WORKFLOW_ID_CONFLICT_POLICY_FAIL
+			startOptions.WorkflowExecutionErrorWhenAlreadyStarted = true
+
 			if _, err := c.ExecuteWorkflow(
 				cmd.Context(),
-				workflows.StackStartWorkflowOptions(workspaceName),
+				startOptions,
 				workflows.StackWorkflow,
 				nil,
 			); err != nil {
