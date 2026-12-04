@@ -17,20 +17,54 @@
 package workspace
 
 import (
+	"errors"
 	"fmt"
 
 	gh "github.com/mrsimonemms/golang-helpers"
 	"github.com/spf13/cobra"
+	tmprl "github.com/tofee-iac/tofee/pkg/temporal"
 	"github.com/tofee-iac/tofee/pkg/tofee"
+	"github.com/tofee-iac/tofee/pkg/workflows"
+	temporal "github.com/zigflow/helpers"
+	"go.temporal.io/api/enums/v1"
+	"go.temporal.io/api/serviceerror"
 )
 
-func newSelectCmd() *cobra.Command {
+func newSelectCmd(temporalOpts *temporal.TemporalOpts) *cobra.Command {
 	return &cobra.Command{
 		Use:   "select <workspace-name>",
 		Short: "Select a workspace",
 		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
+			c, err := tmprl.NewConnection(temporalOpts)
+			if err != nil {
+				return err
+			}
+			defer c.Close()
+
 			workspaceName := args[0]
+			workspaceID := workflows.GetWorkflowIDFromWorkspaceName(workspaceName)
+
+			description, err := c.DescribeWorkflow(cmd.Context(), workspaceID, "")
+			if err != nil {
+				if _, ok := errors.AsType[*serviceerror.NotFound](err); ok {
+					return gh.FatalError{
+						Cause: err,
+						Msg:   fmt.Sprintf("Workspace %q does not exist.", workspaceName),
+					}
+				}
+
+				return gh.FatalError{
+					Cause: err,
+					Msg:   fmt.Sprintf("Unable to check workspace %q.", workspaceName),
+				}
+			}
+
+			if description.Status != enums.WORKFLOW_EXECUTION_STATUS_RUNNING {
+				return gh.FatalError{
+					Msg: fmt.Sprintf("Workspace %q is no longer running.", workspaceName),
+				}
+			}
 
 			if err := tofee.SetWorkspaceName(workspaceName); err != nil {
 				return gh.FatalError{
