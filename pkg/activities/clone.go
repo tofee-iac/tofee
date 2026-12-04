@@ -19,7 +19,9 @@ package activities
 import (
 	"context"
 	_ "embed"
+	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 
@@ -72,6 +74,19 @@ func (a *Activities) Clone(ctx context.Context, input *CloneInput) (*CloneResult
 		}
 	}
 
+	logger.Debug("Removing .terraform directory")
+	tfDir := filepath.Join(target, ".terraform")
+	if err := os.RemoveAll(tfDir); err != nil {
+		return nil, fmt.Errorf("error remving .terraform directory: %w", err)
+	}
+
+	logger.Debug("Removing any terraform state files")
+	tfStateFiles := filepath.Join(target, "terraform.tfstate*")
+	if err := a.deleteMatchingFiles(tfStateFiles); err != nil {
+		return nil, fmt.Errorf("error deleting .terraform state files: %w", err)
+	}
+
+	logger.Debug("Copying the state override path")
 	overridePath, err := a.backendOverridePath(target)
 	if err != nil {
 		logger.Error("Error choosing backend override filename", "error", err)
@@ -84,6 +99,31 @@ func (a *Activities) Clone(ctx context.Context, input *CloneInput) (*CloneResult
 	}
 
 	return result, nil
+}
+
+func (a *Activities) deleteMatchingFiles(pattern string) error {
+	matches, err := filepath.Glob(pattern)
+	if err != nil {
+		return err
+	}
+
+	for _, path := range matches {
+		info, err := os.Lstat(path)
+		if errors.Is(err, fs.ErrNotExist) {
+			continue
+		}
+		if err != nil {
+			return err
+		}
+		if !info.Mode().IsRegular() {
+			continue
+		}
+		if err := os.Remove(path); err != nil && !errors.Is(err, fs.ErrNotExist) {
+			return err
+		}
+	}
+
+	return nil
 }
 
 func (a *Activities) backendOverridePath(dir string) (string, error) {
