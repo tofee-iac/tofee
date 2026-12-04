@@ -22,6 +22,7 @@ import (
 	gh "github.com/mrsimonemms/golang-helpers"
 	"github.com/rs/zerolog/log"
 	"github.com/spf13/cobra"
+	tmprl "github.com/tofee-iac/tofee/pkg/temporal"
 	"github.com/tofee-iac/tofee/pkg/tofee"
 	"github.com/tofee-iac/tofee/pkg/workflows"
 	temporal "github.com/zigflow/helpers"
@@ -35,17 +36,9 @@ func newNewCmd(temporalOpts *temporal.TemporalOpts) *cobra.Command {
 		RunE: func(cmd *cobra.Command, args []string) error {
 			workspaceName := args[0]
 
-			c, err := temporal.NewConnection(
-				append(
-					temporal.ParseCobraOpts(temporalOpts),
-					temporal.WithZerolog(&log.Logger),
-				)...,
-			)
+			c, err := tmprl.NewConnection(temporalOpts)
 			if err != nil {
-				return gh.FatalError{
-					Cause: err,
-					Msg:   tofee.ErrUnableToCreateClient,
-				}
+				return err
 			}
 			defer c.Close()
 

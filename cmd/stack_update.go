@@ -20,8 +20,7 @@ import (
 	"context"
 
 	gh "github.com/mrsimonemms/golang-helpers"
-	"github.com/rs/zerolog/log"
-	"github.com/tofee-iac/tofee/pkg/tofee"
+	tmprl "github.com/tofee-iac/tofee/pkg/temporal"
 	"github.com/tofee-iac/tofee/pkg/workflows"
 	temporal "github.com/zigflow/helpers"
 	"go.temporal.io/sdk/client"
@@ -36,17 +35,9 @@ func updateStackWorkflow[R any](
 	workspaceName, updateName string,
 	input any,
 ) (*R, error) {
-	c, err := temporal.NewConnection(
-		append(
-			temporal.ParseCobraOpts(temporalOpts),
-			temporal.WithZerolog(&log.Logger),
-		)...,
-	)
+	c, err := tmprl.NewConnection(temporalOpts)
 	if err != nil {
-		return nil, gh.FatalError{
-			Cause: err,
-			Msg:   tofee.ErrUnableToCreateClient,
-		}
+		return nil, err
 	}
 	defer c.Close()
 

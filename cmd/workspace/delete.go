@@ -21,9 +21,8 @@ import (
 	"fmt"
 
 	gh "github.com/mrsimonemms/golang-helpers"
-	"github.com/rs/zerolog/log"
 	"github.com/spf13/cobra"
-	"github.com/tofee-iac/tofee/pkg/tofee"
+	tmprl "github.com/tofee-iac/tofee/pkg/temporal"
 	"github.com/tofee-iac/tofee/pkg/workflows"
 	temporal "github.com/zigflow/helpers"
 	"go.temporal.io/api/serviceerror"
@@ -50,17 +49,9 @@ func newDeleteCmd(temporalOpts *temporal.TemporalOpts) *cobra.Command {
 				}
 			}
 
-			c, err := temporal.NewConnection(
-				append(
-					temporal.ParseCobraOpts(temporalOpts),
-					temporal.WithZerolog(&log.Logger),
-				)...,
-			)
+			c, err := tmprl.NewConnection(temporalOpts)
 			if err != nil {
-				return gh.FatalError{
-					Cause: err,
-					Msg:   tofee.ErrUnableToCreateClient,
-				}
+				return err
 			}
 			defer c.Close()
 
