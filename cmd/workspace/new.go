@@ -35,7 +35,13 @@ func newNewCmd(temporalOpts *temporal.TemporalOpts) *cobra.Command {
 		Short: "Create a new workspace",
 		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			workspaceName := args[0]
+			workspaceName := tofee.FormatWorkspaceName(args[0])
+			if err := tofee.ValidateWorkspaceName(workspaceName); err != nil {
+				return gh.FatalError{
+					Cause: err,
+					Msg:   err.Error(),
+				}
+			}
 
 			c, err := tmprl.NewConnection(temporalOpts)
 			if err != nil {

@@ -36,14 +36,20 @@ func newSelectCmd(temporalOpts *temporal.TemporalOpts) *cobra.Command {
 		Short: "Select a workspace",
 		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
+			workspaceName := tofee.FormatWorkspaceName(args[0])
+			if err := tofee.ValidateWorkspaceName(workspaceName); err != nil {
+				return gh.FatalError{
+					Cause: err,
+					Msg:   err.Error(),
+				}
+			}
+			workspaceID := workflows.GetWorkflowIDFromWorkspaceName(workspaceName)
+
 			c, err := tmprl.NewConnection(temporalOpts)
 			if err != nil {
 				return err
 			}
 			defer c.Close()
-
-			workspaceName := args[0]
-			workspaceID := workflows.GetWorkflowIDFromWorkspaceName(workspaceName)
 
 			description, err := c.DescribeWorkflow(cmd.Context(), workspaceID, "")
 			if err != nil {

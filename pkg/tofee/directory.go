@@ -20,6 +20,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 
 	"github.com/rs/zerolog/log"
@@ -29,6 +30,8 @@ const (
 	DefaultWorkspaceName = "default"
 	WorkspaceFileName    = "workspace"
 )
+
+var workspaceNamePattern = regexp.MustCompile(`^[A-Za-z0-9_-]+$`)
 
 func EnsureTofeeDir() error {
 	dir, err := TofeeDirPath()
@@ -44,6 +47,10 @@ func EnsureTofeeDir() error {
 	}
 
 	return nil
+}
+
+func FormatWorkspaceName(name string) string {
+	return strings.TrimSpace(name)
 }
 
 func GetWorkspaceName() (string, error) {
@@ -63,7 +70,11 @@ func GetWorkspaceName() (string, error) {
 		return "", fmt.Errorf("read workspace file: %w", err)
 	}
 
-	return strings.TrimSpace(string(data)), nil
+	name := strings.TrimSpace(string(data))
+	if err := ValidateWorkspaceName(name); err != nil {
+		return "", err
+	}
+	return name, nil
 }
 
 func SetWorkspaceName(name string) error {
@@ -91,4 +102,14 @@ func TofeeDirPath() (string, error) {
 	dir := filepath.Join(root, ".tofee")
 
 	return dir, nil
+}
+
+func ValidateWorkspaceName(name string) error {
+	if !workspaceNamePattern.MatchString(name) {
+		return fmt.Errorf(
+			"invalid workspace name %q: use only letters, numbers, underscores and hyphens",
+			name,
+		)
+	}
+	return nil
 }

@@ -23,6 +23,7 @@ import (
 	gh "github.com/mrsimonemms/golang-helpers"
 	"github.com/spf13/cobra"
 	tmprl "github.com/tofee-iac/tofee/pkg/temporal"
+	"github.com/tofee-iac/tofee/pkg/tofee"
 	"github.com/tofee-iac/tofee/pkg/workflows"
 	temporal "github.com/zigflow/helpers"
 	"go.temporal.io/api/serviceerror"
@@ -35,7 +36,13 @@ func newDeleteCmd(temporalOpts *temporal.TemporalOpts) *cobra.Command {
 		Short: "Delete a workspace",
 		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			workspaceName := args[0]
+			workspaceName := tofee.FormatWorkspaceName(args[0])
+			if err := tofee.ValidateWorkspaceName(workspaceName); err != nil {
+				return gh.FatalError{
+					Cause: err,
+					Msg:   err.Error(),
+				}
+			}
 
 			currentWorkspace, err := getWorkspaceName()
 			if err != nil {
