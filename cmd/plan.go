@@ -18,6 +18,7 @@ package cmd
 
 import (
 	"github.com/spf13/cobra"
+	"github.com/spf13/viper"
 	"github.com/tofee-iac/tofee/pkg/tofu"
 	"github.com/tofee-iac/tofee/pkg/workflows"
 	temporal "github.com/zigflow/helpers"
@@ -25,6 +26,7 @@ import (
 
 type planCmdOpts struct {
 	commonOpts
+	Destroy bool
 }
 
 func planCmd(opts *planCmdOpts, temporalOpts *temporal.TemporalOpts) func(cmd *cobra.Command, args []string) error {
@@ -40,6 +42,7 @@ func planCmd(opts *planCmdOpts, temporalOpts *temporal.TemporalOpts) func(cmd *c
 			workspaceName,
 			workflows.StackWorkflowPlanUpdate,
 			&workflows.PlanInput{
+				Destroy:  opts.Destroy,
 				FilePath: opts.FilePath,
 			},
 		)
@@ -66,6 +69,11 @@ func newPlanCmd(temporalOpts *temporal.TemporalOpts) *cobra.Command {
 	}
 
 	opts.addFlags(cmd)
+
+	cmd.Flags().BoolVar(
+		&opts.Destroy, "destroy",
+		viper.GetBool("destroy"), "Create a plan to destroy all resources managed by this configuration.",
+	)
 
 	return cmd
 }

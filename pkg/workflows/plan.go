@@ -34,6 +34,7 @@ type PlanState struct {
 const PlanWorkflowInvalidateSignal = "invalidatePlan"
 
 type PlanInput struct {
+	Destroy  bool   `json:"destroy,omitempty"`
 	FilePath string `json:"filePath"`
 }
 
@@ -131,6 +132,7 @@ func generatePlanWorkflow(ctx workflow.Context, state *PlanState) error {
 		ctx,
 		a.Plan,
 		activities.PlanInput{
+			Destroy:       state.Destroy,
 			Dir:           cloneResult.Dir,
 			WorkspaceName: state.WorkspaceName,
 		},

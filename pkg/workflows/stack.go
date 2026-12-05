@@ -65,6 +65,7 @@ type UnlockResult struct {
 }
 
 type ApplyInput struct {
+	Destroy  bool   `json:"destroy,omitempty"`
 	FilePath string `json:"filePath"`
 	PlanID   string `json:"planId"`
 }
@@ -366,30 +367,23 @@ func stackWorkflowApplyUpdateHandler(ctx workflow.Context, state *stackState, in
 
 	logger.Info("Running clone activity")
 	var cloneResult *activities.CloneResult
-	if err := workflow.ExecuteActivity(
-		ctx,
-		a.Clone,
-		cloneInput,
-	).Get(ctx, &cloneResult); err != nil {
+	if err := workflow.ExecuteActivity(ctx, a.Clone, cloneInput).Get(ctx, &cloneResult); err != nil {
 		logger.Error("Error executing clone activity", "error", err)
 		return nil, err
 	}
 
 	logger.Info("Running init activity")
-	if err := workflow.ExecuteActivity(
-		ctx,
-		a.Init,
-		activities.InitInput{
-			Dir:           cloneResult.Dir,
-			WorkspaceName: workspaceName,
-		},
-	).Get(ctx, nil); err != nil {
+	if err := workflow.ExecuteActivity(ctx, a.Init, activities.InitInput{
+		Dir:           cloneResult.Dir,
+		WorkspaceName: workspaceName,
+	}).Get(ctx, nil); err != nil {
 		logger.Error("Error executing init activity", "error", err)
 		return nil, err
 	}
 
 	logger.Info("Running apply activity")
 	applyInput := activities.ApplyInput{
+		Destroy:       input.Destroy,
 		Dir:           cloneResult.Dir,
 		WorkspaceName: workspaceName,
 	}
@@ -399,11 +393,7 @@ func stackWorkflowApplyUpdateHandler(ctx workflow.Context, state *stackState, in
 	}
 
 	var events tofu.UIEvents
-	if err := workflow.ExecuteActivity(
-		ctx,
-		a.Apply,
-		applyInput,
-	).Get(ctx, &events); err != nil {
+	if err := workflow.ExecuteActivity(ctx, a.Apply, applyInput).Get(ctx, &events); err != nil {
 		logger.Error("Error executing apply activity", "error", err)
 		return nil, err
 	}
@@ -533,6 +523,7 @@ func stackWorkflowPlanUpdateHandler(ctx workflow.Context, state *stackState, inp
 		&PlanState{
 			WorkspaceName: workflow.GetInfo(ctx).WorkflowExecution.ID,
 			RevisionID:    revisionID,
+			Destroy:       input.Destroy,
 			FilePath:      input.FilePath,
 		},
 	)

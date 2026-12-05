@@ -210,6 +210,7 @@ func newRootCmd() (cmd *cobra.Command, closeLogger func() error) {
 
 	rootCmd.AddCommand(
 		newApplyCmd(temporalOpts),
+		newDestroyCmd(temporalOpts),
 		newPlanCmd(temporalOpts),
 		runCommand,
 		newVersionCmd(),

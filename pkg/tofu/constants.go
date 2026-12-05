@@ -23,8 +23,9 @@ const (
 )
 
 const (
-	OperationPlan  = "plan"
-	OperationApply = "apply"
+	OperationPlan    = "plan"
+	OperationApply   = "apply"
+	OperationDestroy = "destroy"
 )
 
 const (

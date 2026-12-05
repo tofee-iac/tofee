@@ -27,6 +27,7 @@ import (
 )
 
 type PlanInput struct {
+	Destroy       bool   `json:"destroy,omitempty"`
 	Dir           string `json:"directory"`
 	WorkspaceName string `json:"workspaceName"`
 }
@@ -50,7 +51,15 @@ func (a *Activities) Plan(ctx context.Context, input *PlanInput) (*PlanResult, e
 		return nil, err
 	}
 
-	result, err := a.tf.Plan(ctx, input.WorkspaceName, input.Dir, outDir, os.Stdout, os.Stderr)
+	result, err := a.tf.Plan(
+		ctx,
+		input.WorkspaceName,
+		input.Dir,
+		outDir,
+		input.Destroy,
+		os.Stdout,
+		os.Stderr,
+	)
 	if err != nil {
 		logger.Error("Error initialising workspace", "error", err)
 		return nil, err

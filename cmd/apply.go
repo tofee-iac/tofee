@@ -25,6 +25,7 @@ import (
 
 type applyCmdOpts struct {
 	commonOpts
+	Destroy bool
 }
 
 func applyCmd(opts *applyCmdOpts, temporalOpts *temporal.TemporalOpts) func(cmd *cobra.Command, args []string) error {
@@ -39,18 +40,25 @@ func applyCmd(opts *applyCmdOpts, temporalOpts *temporal.TemporalOpts) func(cmd 
 			planID = args[0]
 		}
 
+		operation := tofu.OperationApply
+		if opts.Destroy {
+			operation = tofu.OperationDestroy
+		}
+
 		result, err := updateStackWorkflow[workflows.ApplyResult](
 			cmd.Context(),
 			temporalOpts,
 			workspaceName,
 			workflows.StackWorkflowApplyUpdate,
 			&workflows.ApplyInput{
+				Destroy:  opts.Destroy,
 				FilePath: opts.FilePath,
 				PlanID:   planID,
 			},
 		)
+
 		uiResult := &tofu.UIResult{
-			Operation: tofu.OperationApply,
+			Operation: operation,
 			PlanID:    planID,
 		}
 		if result != nil {

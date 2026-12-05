@@ -37,7 +37,16 @@ type Output struct {
 	Stderr bytes.Buffer
 }
 
-func (t *Tofu) Apply(ctx context.Context, workspace, workingDir, planFile string, stdout, stderr io.Writer) (UIEvents, error) {
+func (t *Tofu) Apply(
+	ctx context.Context,
+	workspace, workingDir, planFile string,
+	destroy bool,
+	stdout, stderr io.Writer,
+) (UIEvents, error) {
+	if destroy && planFile != "" {
+		return nil, fmt.Errorf("destroy mode cannot be combined with a saved plan")
+	}
+
 	args := []string{
 		"-chdir",
 		workingDir,
@@ -47,6 +56,9 @@ func (t *Tofu) Apply(ctx context.Context, workspace, workingDir, planFile string
 
 	if planFile == "" {
 		args = append(args, "-auto-approve")
+		if destroy {
+			args = append(args, "-destroy")
+		}
 	} else {
 		args = append(args, planFile)
 	}
@@ -76,18 +88,28 @@ func (t *Tofu) Init(ctx context.Context, workspace, workingDir string, stdout, s
 func (t *Tofu) Plan(
 	ctx context.Context,
 	workspace, workingDir, outDir string,
+	destroy bool,
 	stdout, stderr io.Writer,
 ) (*PlanResult, error) {
 	planFile := filepath.Join(outDir, "plan")
+
+	args := []string{
+		"-chdir", workingDir,
+		OperationPlan,
+		"-json",
+		"-out", planFile,
+	}
+
+	if destroy {
+		args = append(args, "-destroy")
+	}
+
 	output, runErr := t.tofuCmd(
 		ctx,
 		workspace,
 		stdout,
 		stderr,
-		"-chdir", workingDir,
-		OperationPlan,
-		"-json",
-		"-out", planFile,
+		args...,
 	)
 	if runErr != nil {
 		runErr = fmt.Errorf("error planning tofu: %w", runErr)

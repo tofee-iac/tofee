@@ -88,6 +88,8 @@ func (r *UIResult) renderFailure(writer io.Writer) error {
 		label = "Plan"
 	case OperationApply:
 		label = "Apply"
+	case OperationDestroy:
+		label = "Destroy"
 	}
 
 	data := fmt.Appendf(nil, "%s failed.\n", label)
@@ -97,7 +99,8 @@ func (r *UIResult) renderFailure(writer io.Writer) error {
 			(event.Type == eventApplyComplete || event.Type == eventApplyErrored)
 	})
 
-	if r.Operation == OperationApply && hasResourceResults {
+	if (r.Operation == OperationApply || r.Operation == OperationDestroy) &&
+		hasResourceResults {
 		data = append(data, '\n')
 		data = append(data, r.Events.resourceTable(true)...)
 	}
@@ -126,7 +129,7 @@ func (r *UIResult) renderTable(writer io.Writer) error {
 	}
 
 	// A no-op apply may have no resource operation events.
-	if summary != nil && (summary.Operation == OperationApply || summary.Operation == "destroy") {
+	if summary != nil && (summary.Operation == OperationApply || summary.Operation == OperationDestroy) {
 		applying = true
 	}
 

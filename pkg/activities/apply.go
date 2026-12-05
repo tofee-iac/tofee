@@ -29,6 +29,7 @@ import (
 )
 
 type ApplyInput struct {
+	Destroy       bool   `json:"destroy,omitempty"`
 	Dir           string `json:"directory"`
 	PlanFile      string `json:"planFile"`
 	Plan          []byte `json:"plan,omitempty"`
@@ -48,11 +49,24 @@ func (a *Activities) Apply(ctx context.Context, input *ApplyInput) (tofu.UIEvent
 		}
 	}
 
-	events, err := a.tf.Apply(ctx, input.WorkspaceName, input.Dir, planFile, os.Stdout, os.Stderr)
+	events, err := a.tf.Apply(
+		ctx,
+		input.WorkspaceName,
+		input.Dir,
+		planFile,
+		input.Destroy,
+		os.Stdout,
+		os.Stderr,
+	)
 	if err != nil {
 		logger.Error("Error applying workspace", "error", err)
+		message := "OpenTofu apply failed. Some resources may have changed."
+		if input.Destroy {
+			message = "OpenTofu destroy failed. Some resources may have changed."
+		}
+
 		return nil, temporal.NewApplicationErrorWithCause(
-			"OpenTofu apply failed. Some resources may have changed.",
+			message,
 			tofee.TypeApplyFailed,
 			err,
 			tofee.ApplyFailureDetails{
