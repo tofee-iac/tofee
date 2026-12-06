@@ -214,6 +214,34 @@ func New(backendAddress string) (*Tofu, error) {
 	}, nil
 }
 
+func HasManagedResources(data []byte) (bool, error) {
+	var state struct {
+		Version   int `json:"version"`
+		Resources []struct {
+			Mode      string            `json:"mode"`
+			Instances []json.RawMessage `json:"instances"`
+		} `json:"resources"`
+	}
+
+	if len(data) > 0 {
+		if err := json.Unmarshal(data, &state); err != nil {
+			return false, fmt.Errorf("decode state: %w", err)
+		}
+
+		if state.Version != 4 {
+			return false, fmt.Errorf("unsupported state version: %d", state.Version)
+		}
+
+		for _, resource := range state.Resources {
+			if resource.Mode == "managed" && len(resource.Instances) > 0 {
+				return true, nil
+			}
+		}
+	}
+
+	return false, nil
+}
+
 func Version(ctx context.Context) (string, error) {
 	t := &Tofu{}
 

@@ -22,20 +22,27 @@ import (
 
 	gh "github.com/mrsimonemms/golang-helpers"
 	"github.com/spf13/cobra"
+	"github.com/spf13/viper"
 	tmprl "github.com/tofee-iac/tofee/pkg/temporal"
 	"github.com/tofee-iac/tofee/pkg/tofee"
 	"github.com/tofee-iac/tofee/pkg/workflows"
 	temporal "github.com/zigflow/helpers"
 	"go.temporal.io/api/serviceerror"
 	"go.temporal.io/sdk/client"
+	temporalSDK "go.temporal.io/sdk/temporal"
 )
 
 func newDeleteCmd(temporalOpts *temporal.TemporalOpts) *cobra.Command {
-	return &cobra.Command{
+	var opts struct {
+		Force bool
+	}
+
+	cmd := &cobra.Command{
 		Use:   "delete",
 		Short: "Delete a workspace",
 		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
+			var alreadyDeleted bool
 			workspaceName := tofee.FormatWorkspaceName(args[0])
 			if err := tofee.ValidateWorkspaceName(workspaceName); err != nil {
 				return gh.FatalError{
@@ -49,10 +56,9 @@ func newDeleteCmd(temporalOpts *temporal.TemporalOpts) *cobra.Command {
 				return err
 			}
 
-			if workspaceName == currentWorkspace {
+			if workspaceName == currentWorkspace && !opts.Force {
 				return gh.FatalError{
-					Cause: nil,
-					Msg:   "Cannot delete the currently selected workspace. Please select a different workspace first.",
+					Msg: "Cannot delete the currently selected workspace. Select another workspace first, or use --force.",
 				}
 			}
 
@@ -66,29 +72,62 @@ func newDeleteCmd(temporalOpts *temporal.TemporalOpts) *cobra.Command {
 				WorkflowID:   workflows.GetWorkflowIDFromWorkspaceName(workspaceName),
 				UpdateName:   workflows.StackWorkflowDeleteUpdate,
 				WaitForStage: client.WorkflowUpdateStageCompleted,
+				Args: []any{
+					&workflows.DeleteInput{Force: opts.Force},
+				},
 			})
 			if err != nil {
 				if _, ok := errors.AsType[*serviceerror.NotFound](err); ok {
-					fmt.Printf("Workspace '%s' already deleted\n", workspaceName)
-					return nil
-				}
-
-				return gh.FatalError{
-					Cause: err,
-					Msg:   "Unable to trigger workspace deletion",
-				}
-			}
-
-			if err := handler.Get(cmd.Context(), nil); err != nil {
-				return gh.FatalError{
-					Cause: err,
-					Msg:   "Unable to delete workspace",
+					alreadyDeleted = true
+				} else {
+					return gh.FatalError{
+						Cause: err,
+						Msg:   "Unable to trigger workspace deletion",
+					}
 				}
 			}
 
-			fmt.Printf("Deleted workspace: %s\n", workspaceName)
+			if handler != nil {
+				if err := handler.Get(cmd.Context(), nil); err != nil {
+					message := "Unable to delete workspace"
+					if appErr, ok := errors.AsType[*temporalSDK.ApplicationError](err); ok &&
+						appErr.Type() == workflows.TypeWorkspaceDeleteBlocked {
+						message = appErr.Message()
+					}
+
+					return gh.FatalError{
+						Cause: err,
+						Msg:   message,
+					}
+				}
+			}
+
+			if workspaceName == currentWorkspace {
+				if err := tofee.ClearWorkspaceName(); err != nil {
+					return gh.FatalError{
+						Cause: err,
+						Msg: fmt.Sprintf(
+							"Workspace %q is deleted, but its local selection could not be cleared.",
+							workspaceName,
+						),
+					}
+				}
+			}
+
+			if alreadyDeleted {
+				fmt.Printf("Workspace '%s' already deleted\n", workspaceName)
+			} else {
+				fmt.Printf("Deleted workspace: %s\n", workspaceName)
+			}
 
 			return nil
 		},
 	}
+
+	cmd.Flags().BoolVar(
+		&opts.Force, "force",
+		viper.GetBool("force"), "Allow deletion of the selected workspace or one containing managed resources; infrastructure is not destroyed",
+	)
+
+	return cmd
 }

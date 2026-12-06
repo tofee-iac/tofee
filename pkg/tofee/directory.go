@@ -33,6 +33,20 @@ const (
 
 var workspaceNamePattern = regexp.MustCompile(`^[A-Za-z0-9_-]+$`)
 
+func ClearWorkspaceName() error {
+	dir, err := TofeeDirPath()
+	if err != nil {
+		return fmt.Errorf("get tofee directory path: %w", err)
+	}
+
+	if err := os.Remove(filepath.Join(dir, WorkspaceFileName)); err != nil &&
+		!os.IsNotExist(err) {
+		return fmt.Errorf("remove workspace selection: %w", err)
+	}
+
+	return nil
+}
+
 func EnsureTofeeDir() error {
 	dir, err := TofeeDirPath()
 	if err != nil {

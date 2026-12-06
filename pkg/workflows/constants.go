@@ -53,3 +53,8 @@ var PlanWorkflowGetPlanQuery = activities.GetPlanQuery
 const (
 	TaskQueue = "tofee"
 )
+
+const (
+	TypeWorkspaceDeleteBlocked = "WorkspaceDeleteBlocked"
+	TypeEmptyInput             = "EmptyInput"
+)

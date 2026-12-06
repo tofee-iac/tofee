@@ -45,6 +45,10 @@ type stackState struct {
 	StateChangedDuringApply bool         `json:"stateChangedDuringApply,omitempty"`
 }
 
+type DeleteInput struct {
+	Force bool `json:"force,omitempty"`
+}
+
 type LockRequest struct {
 	ID        string    `json:"ID"`
 	Operation string    `json:"Operation"`
@@ -158,6 +162,50 @@ func checkChangeCanBeMade(ctx workflow.Context, state *stackState) error {
 	return nil
 }
 
+func checkStackWorkflowCanBeDeleted(ctx workflow.Context, state *stackState, input *DeleteInput) error {
+	if input == nil {
+		return temporal.NewNonRetryableApplicationError(
+			"Input must not be nil",
+			TypeEmptyInput,
+			nil,
+		)
+	}
+	if err := checkChangeCanBeMade(ctx, state); err != nil {
+		return err
+	}
+
+	if state.LockInfo != nil {
+		return temporal.NewApplicationError(
+			"Workspace state is locked. Wait for the current operation to finish.",
+			TypeWorkspaceDeleteBlocked,
+		)
+	}
+
+	if input.Force {
+		return nil
+	}
+
+	hasResources, err := tofu.HasManagedResources(state.State)
+	if err != nil {
+		return temporal.NewApplicationErrorWithCause(
+			"Cannot verify whether the workspace contains managed resources. "+
+				"Use --force only if you intend to discard its state.",
+			TypeWorkspaceDeleteBlocked,
+			err,
+		)
+	}
+
+	if hasResources {
+		return temporal.NewApplicationError(
+			"Workspace contains managed resources. Run tofee destroy first, "+
+				"or use --force to delete the workspace without destroying its resources.",
+			TypeWorkspaceDeleteBlocked,
+		)
+	}
+
+	return nil
+}
+
 func registerStackWorkflowListeners(ctx workflow.Context, state *stackState) error {
 	if err := registerStackWorkflowOperationListeners(ctx, state); err != nil {
 		return err
@@ -213,12 +261,12 @@ func registerStackWorkflowOperationListeners(ctx workflow.Context, state *stackS
 	if err := workflow.SetUpdateHandlerWithOptions(
 		ctx,
 		StackWorkflowDeleteUpdate,
-		func(ctx workflow.Context) error {
-			return stackWorkflowDeleteUpdateHandler(ctx, state)
+		func(ctx workflow.Context, input *DeleteInput) error {
+			return stackWorkflowDeleteUpdateHandler(ctx, state, input)
 		},
 		workflow.UpdateHandlerOptions{
-			Validator: func(ctx workflow.Context) error {
-				if err := checkChangeCanBeMade(ctx, state); err != nil {
+			Validator: func(ctx workflow.Context, input *DeleteInput) error {
+				if err := checkStackWorkflowCanBeDeleted(ctx, state, input); err != nil {
 					return err
 				}
 				return nil
@@ -495,7 +543,11 @@ func stackWorkflowApplyUpdateValidator(ctx workflow.Context, state *stackState, 
 	return checkChangeCanBeMade(ctx, state)
 }
 
-func stackWorkflowDeleteUpdateHandler(_ workflow.Context, state *stackState) error {
+func stackWorkflowDeleteUpdateHandler(ctx workflow.Context, state *stackState, input *DeleteInput) error {
+	if err := checkStackWorkflowCanBeDeleted(ctx, state, input); err != nil {
+		return err
+	}
+
 	state.DeleteRequested = true
 	return nil
 }
