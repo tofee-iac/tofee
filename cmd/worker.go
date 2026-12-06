@@ -36,12 +36,12 @@ import (
 	"go.temporal.io/sdk/workflow"
 )
 
-type runCmdOpts struct {
+type workerCmdOpts struct {
 	BackendPort int
 	TmpDir      string
 }
 
-func runCmd(opts *runCmdOpts, temporalOpts *temporal.TemporalOpts) func(cmd *cobra.Command, args []string) error {
+func workerCmd(opts *workerCmdOpts, temporalOpts *temporal.TemporalOpts) func(cmd *cobra.Command, args []string) error {
 	return func(cmd *cobra.Command, args []string) error {
 		metrics, err := temporal.NewPrometheusHandler(
 			temporalOpts.MetricsListenAddress,
@@ -129,13 +129,13 @@ func runCmd(opts *runCmdOpts, temporalOpts *temporal.TemporalOpts) func(cmd *cob
 	}
 }
 
-func newRunCmd(temporalOpts *temporal.TemporalOpts) *cobra.Command {
-	var opts runCmdOpts
+func newWorkerCmd(temporalOpts *temporal.TemporalOpts) *cobra.Command {
+	var opts workerCmdOpts
 
 	cmd := &cobra.Command{
-		Use:   "run",
-		Short: "Run a Tofee project",
-		RunE:  runCmd(&opts, temporalOpts),
+		Use:   "worker",
+		Short: "Run the Temporal Worker",
+		RunE:  workerCmd(&opts, temporalOpts),
 	}
 
 	viper.SetDefault("backend_port", 0)

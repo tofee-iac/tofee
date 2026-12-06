@@ -145,7 +145,7 @@ func newRootCmd() (cmd *cobra.Command, closeLogger func() error) {
 		temporalOpts *temporal.TemporalOpts
 	}
 
-	var runCommand *cobra.Command
+	var workerCommand *cobra.Command
 
 	logWriterClose := func() error {
 		return nil
@@ -158,7 +158,7 @@ func newRootCmd() (cmd *cobra.Command, closeLogger func() error) {
 		SilenceErrors: true,
 		Version:       Version,
 		PersistentPreRunE: func(cmd *cobra.Command, args []string) error {
-			if cmd != runCommand {
+			if cmd != workerCommand {
 				f, err := tofee.GetLogPath()
 				if err != nil {
 					return gh.FatalError{
@@ -220,13 +220,13 @@ func newRootCmd() (cmd *cobra.Command, closeLogger func() error) {
 		Persistent: true,
 	})
 
-	runCommand = newRunCmd(temporalOpts)
+	workerCommand = newWorkerCmd(temporalOpts)
 
 	rootCmd.AddCommand(
 		newApplyCmd(temporalOpts),
 		newDestroyCmd(temporalOpts),
 		newPlanCmd(temporalOpts),
-		runCommand,
+		workerCommand,
 		newVersionCmd(),
 		workspace.New(temporalOpts),
 	)
