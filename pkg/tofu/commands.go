@@ -26,6 +26,8 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
+	"strings"
 )
 
 type Tofu struct {
@@ -183,8 +185,13 @@ func (t *Tofu) tofuCmd(ctx context.Context, workspace string, stdout, stderr io.
 
 	backendURL := fmt.Sprintf("%s/state/%s", t.backendAddress, workspace)
 
+	cmd.Env = slices.DeleteFunc(os.Environ(), func(entry string) bool {
+		name, _, _ := strings.Cut(entry, "=")
+		return strings.EqualFold(name, "TF_DATA_DIR")
+	})
+
 	cmd.Env = append(
-		os.Environ(),
+		cmd.Env,
 		"TF_HTTP_UPDATE_METHOD=POST",
 		fmt.Sprintf("TF_HTTP_ADDRESS=%s", backendURL),
 		"TF_HTTP_LOCK_METHOD=LOCK",

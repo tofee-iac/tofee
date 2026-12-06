@@ -140,6 +140,7 @@ func newRootCmd() (cmd *cobra.Command, closeLogger func() error) {
 	viper.AutomaticEnv()
 
 	var opts struct {
+		DataDir      string
 		LogLevel     string
 		temporalOpts *temporal.TemporalOpts
 	}
@@ -185,6 +186,13 @@ func newRootCmd() (cmd *cobra.Command, closeLogger func() error) {
 			}
 			zerolog.SetGlobalLevel(level)
 
+			if err := tofee.SetTofeePath(opts.DataDir); err != nil {
+				return gh.FatalError{
+					Cause: err,
+					Msg:   "Unable to set tofee directory",
+				}
+			}
+
 			if err := tofee.EnsureTofeeDir(); err != nil {
 				return gh.FatalError{
 					Cause: err,
@@ -195,6 +203,12 @@ func newRootCmd() (cmd *cobra.Command, closeLogger func() error) {
 			return nil
 		},
 	}
+
+	viper.SetDefault("tf_data_dir", ".tofee")
+	rootCmd.PersistentFlags().StringVar(
+		&opts.DataDir, "data-dir",
+		viper.GetString("tf_data_dir"), "Directory for local Tofee data",
+	)
 
 	viper.SetDefault("log_level", zerolog.InfoLevel.String())
 	rootCmd.PersistentFlags().StringVarP(

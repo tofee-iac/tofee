@@ -31,6 +31,8 @@ const (
 	WorkspaceFileName    = "workspace"
 )
 
+var dataDir = ".tofee"
+
 var workspaceNamePattern = regexp.MustCompile(`^[A-Za-z0-9_-]+$`)
 
 func ClearWorkspaceName() error {
@@ -91,6 +93,20 @@ func GetWorkspaceName() (string, error) {
 	return name, nil
 }
 
+func SetTofeePath(dir string) error {
+	if dir == "" {
+		return fmt.Errorf("data directory must not be empty")
+	}
+
+	absolutePath, err := filepath.Abs(dir)
+	if err != nil {
+		return fmt.Errorf("resolve tofee data directory: %w", err)
+	}
+
+	dataDir = absolutePath
+	return nil
+}
+
 func SetWorkspaceName(name string) error {
 	dir, err := TofeeDirPath()
 	if err != nil {
@@ -108,14 +124,7 @@ func SetWorkspaceName(name string) error {
 }
 
 func TofeeDirPath() (string, error) {
-	root, err := os.Getwd()
-	if err != nil {
-		return "", fmt.Errorf("get current working directory: %w", err)
-	}
-
-	dir := filepath.Join(root, ".tofee")
-
-	return dir, nil
+	return filepath.Abs(dataDir)
 }
 
 func ValidateWorkspaceName(name string) error {
