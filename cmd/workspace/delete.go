@@ -38,7 +38,7 @@ func newDeleteCmd(temporalOpts *temporal.TemporalOpts) *cobra.Command {
 	}
 
 	cmd := &cobra.Command{
-		Use:   "delete",
+		Use:   "delete <workspace-name>",
 		Short: "Delete a workspace",
 		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {

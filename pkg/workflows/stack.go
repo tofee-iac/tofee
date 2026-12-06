@@ -549,6 +549,12 @@ func stackWorkflowDeleteUpdateHandler(ctx workflow.Context, state *stackState, i
 	}
 
 	state.DeleteRequested = true
+
+	if err := invalidateStackWorkflowPlans(ctx, state); err != nil {
+		state.DeleteRequested = false
+		return fmt.Errorf("invalidate workspace plans before deletion: %w", err)
+	}
+
 	return nil
 }
 
@@ -586,6 +592,14 @@ func stackWorkflowPlanUpdateHandler(ctx workflow.Context, state *stackState, inp
 	}
 
 	state.PlanWorkflowIDs = append(state.PlanWorkflowIDs, execution.ID)
+
+	if state.DeleteRequested {
+		if err := invalidateStackWorkflowPlan(ctx, state, execution.ID); err != nil {
+			return nil, fmt.Errorf("invalidate plan during workspace deletion: %w", err)
+		}
+
+		return nil, ErrDeleteInProgress
+	}
 
 	if state.RevisionID == nil || revisionID == nil ||
 		revisionID.Compare(*state.RevisionID) != 0 {

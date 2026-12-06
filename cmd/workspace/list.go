@@ -172,7 +172,7 @@ func newListCmd(temporalOpts *temporal.TemporalOpts) *cobra.Command {
 func getWorkflows(ctx context.Context, c client.Client, namespace, currentWorkspace string) (workspaceList, error) {
 	request := &workflowservice.ListWorkflowExecutionsRequest{
 		Namespace: namespace,
-		PageSize:  1,
+		PageSize:  100,
 		Query: fmt.Sprintf(
 			"ExecutionStatus = 'Running' AND WorkflowType = '%s'",
 			workflows.WorkflowNameStack,
