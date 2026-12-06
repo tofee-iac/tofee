@@ -79,7 +79,15 @@ func (t *Tofu) Apply(
 }
 
 func (t *Tofu) Init(ctx context.Context, workspace, workingDir string, stdout, stderr io.Writer) error {
-	_, err := t.tofuCmd(ctx, workspace, stdout, stderr, "-chdir", workingDir, "init")
+	_, err := t.tofuCmd(
+		ctx,
+		workspace,
+		stdout,
+		stderr,
+		"-chdir", workingDir,
+		"init",
+		"-no-color", //nolint:misspell // OpenTofu flag spelling.
+	)
 	if err != nil {
 		return fmt.Errorf("error initialising tofu: %w", err)
 	}

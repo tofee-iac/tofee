@@ -25,7 +25,6 @@ import (
 	"github.com/tofee-iac/tofee/pkg/tofee"
 	"github.com/tofee-iac/tofee/pkg/tofu"
 	"go.temporal.io/sdk/activity"
-	"go.temporal.io/sdk/temporal"
 )
 
 type ApplyInput struct {
@@ -49,29 +48,32 @@ func (a *Activities) Apply(ctx context.Context, input *ApplyInput) (tofu.UIEvent
 		}
 	}
 
+	output := newCommandOutput(ctx)
+	defer output.Flush()
+
 	events, err := a.tf.Apply(
 		ctx,
 		input.WorkspaceName,
 		input.Dir,
 		planFile,
 		input.Destroy,
-		os.Stdout,
-		os.Stderr,
+		output.Stdout,
+		output.Stderr,
 	)
 	if err != nil {
 		logger.Error("Error applying workspace", "error", err)
-		message := "OpenTofu apply failed. Some resources may have changed."
+
+		operation := tofu.OperationApply
 		if input.Destroy {
-			message = "OpenTofu destroy failed. Some resources may have changed."
+			operation = tofu.OperationDestroy
 		}
 
-		return nil, temporal.NewApplicationErrorWithCause(
-			message,
+		return nil, tofee.NewOperationFailureError(
+			operation,
 			tofee.TypeApplyFailed,
+			events,
+			output.stderrText.String(),
 			err,
-			tofee.ApplyFailureDetails{
-				Events: events,
-			},
 		)
 	}
 

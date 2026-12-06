@@ -22,6 +22,7 @@ import (
 	"os"
 	"path/filepath"
 
+	"github.com/tofee-iac/tofee/pkg/tofee"
 	"github.com/tofee-iac/tofee/pkg/tofu"
 	"go.temporal.io/sdk/activity"
 )
@@ -51,18 +52,33 @@ func (a *Activities) Plan(ctx context.Context, input *PlanInput) (*PlanResult, e
 		return nil, err
 	}
 
+	output := newCommandOutput(ctx)
+	defer output.Flush()
+
 	result, err := a.tf.Plan(
 		ctx,
 		input.WorkspaceName,
 		input.Dir,
 		outDir,
 		input.Destroy,
-		os.Stdout,
-		os.Stderr,
+		output.Stdout,
+		output.Stderr,
 	)
 	if err != nil {
-		logger.Error("Error initialising workspace", "error", err)
-		return nil, err
+		logger.Error("Error planning workspace", "error", err)
+
+		var events tofu.UIEvents
+		if result != nil {
+			events = result.Events
+		}
+
+		return nil, tofee.NewOperationFailureError(
+			tofu.OperationPlan,
+			tofee.TypePlanFailed,
+			events,
+			output.stderrText.String(),
+			err,
+		)
 	}
 
 	dependencyLock, err := os.ReadFile(

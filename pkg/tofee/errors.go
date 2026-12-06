@@ -17,34 +17,39 @@
 package tofee
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
+	"strings"
 
 	"github.com/tofee-iac/tofee/pkg/tofu"
 	temporalSDK "go.temporal.io/sdk/temporal"
 )
 
-type ApplyFailureDetails struct {
+type OperationFailureDetails struct {
 	Events tofu.UIEvents `json:"events"`
 }
 
-func ApplyFailureEvents(err error) (tofu.UIEvents, error) {
+func OperationFailureEvents(err error) (tofu.UIEvents, error) {
 	for current := err; current != nil; current = errors.Unwrap(current) {
 		appErr, ok := current.(*temporalSDK.ApplicationError)
-		if !ok || appErr.Type() != TypeApplyFailed {
+		if !ok {
 			continue
 		}
 
-		if !appErr.HasDetails() {
-			return nil, nil
-		}
+		switch appErr.Type() {
+		case TypeInitFailed, TypePlanFailed, TypeApplyFailed:
+			if !appErr.HasDetails() {
+				return nil, nil
+			}
 
-		var details ApplyFailureDetails
-		if err := appErr.Details(&details); err != nil {
-			return nil, fmt.Errorf("decode failed apply events: %w", err)
-		}
+			var details OperationFailureDetails
+			if err := appErr.Details(&details); err != nil {
+				return nil, fmt.Errorf("decode operation failure events: %w", err)
+			}
 
-		return details.Events, nil
+			return details.Events, nil
+		}
 	}
 
 	return nil, nil
@@ -58,7 +63,7 @@ func OperationUIError(err error) *tofu.UIError {
 		}
 
 		switch appErr.Type() {
-		case TypeApplyFailed:
+		case TypeInitFailed, TypePlanFailed, TypeApplyFailed:
 			return &tofu.UIError{
 				Code:    appErr.Type(),
 				Message: appErr.Message(),
@@ -85,4 +90,65 @@ func OperationUIError(err error) *tofu.UIError {
 		Code:    TypeOperationFailed,
 		Message: "The operation failed. Use --log-level debug for details.",
 	}
+}
+
+func NewOperationFailureError(
+	operation, errorType string,
+	events tofu.UIEvents,
+	output string,
+	cause error,
+) error {
+	message := diagnosticMessage(events)
+	if message == "" {
+		message = strings.TrimSpace(output)
+	}
+	if message == "" {
+		message = cause.Error()
+	}
+
+	return temporalSDK.NewApplicationErrorWithCause(
+		fmt.Sprintf("OpenTofu %s failed:\n%s", operation, message),
+		errorType,
+		cause,
+		OperationFailureDetails{Events: events},
+	)
+}
+
+func diagnosticMessage(events tofu.UIEvents) string {
+	var messages []string
+
+	for _, event := range events {
+		if event.Type != "diagnostic" {
+			continue
+		}
+
+		var diagnostic struct {
+			Severity string `json:"severity"`
+			Summary  string `json:"summary"`
+			Detail   string `json:"detail"`
+		}
+
+		if err := json.Unmarshal(event.Diagnostic, &diagnostic); err != nil {
+			continue
+		}
+		if diagnostic.Severity != "error" {
+			continue
+		}
+
+		message := strings.TrimSpace(diagnostic.Summary)
+		if detail := strings.TrimSpace(diagnostic.Detail); detail != "" {
+			if message != "" {
+				message += "\n\n"
+			}
+			message += detail
+		}
+		if message == "" {
+			message = strings.TrimSpace(event.Message)
+		}
+		if message != "" {
+			messages = append(messages, message)
+		}
+	}
+
+	return strings.Join(messages, "\n\n")
 }

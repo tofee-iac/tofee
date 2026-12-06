@@ -87,9 +87,9 @@ func (c *commonOpts) renderResult(cmd *cobra.Command, result *tofu.UIResult, ope
 		result.Status = "failed"
 		result.Error = tofee.OperationUIError(operationErr)
 
-		events, err := tofee.ApplyFailureEvents(operationErr)
+		events, err := tofee.OperationFailureEvents(operationErr)
 		if err != nil {
-			log.Warn().Err(err).Msg("Unable to recover failed apply events")
+			log.Warn().Err(err).Msg("Unable to recover failed operation events")
 		} else if events != nil {
 			result.Events = events
 		}
