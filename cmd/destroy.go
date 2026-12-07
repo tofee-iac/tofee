@@ -18,6 +18,7 @@ package cmd
 
 import (
 	"github.com/spf13/cobra"
+	"github.com/spf13/viper"
 	temporal "github.com/zigflow/helpers"
 )
 
@@ -35,6 +36,11 @@ func newDestroyCmd(temporalOpts *temporal.TemporalOpts) *cobra.Command {
 	}
 
 	opts.addFlags(cmd)
+
+	cmd.Flags().BoolVar(
+		&opts.AutoApprove, "auto-approve",
+		viper.GetBool("auto_approve"), "Skip interactive approval of plan before applying",
+	)
 
 	return cmd
 }

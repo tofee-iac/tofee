@@ -17,7 +17,14 @@
 package cmd
 
 import (
+	"bufio"
+	"fmt"
+	"strings"
+
+	gh "github.com/mrsimonemms/golang-helpers"
+	"github.com/rs/zerolog/log"
 	"github.com/spf13/cobra"
+	"github.com/spf13/viper"
 	"github.com/tofee-iac/tofee/pkg/tofu"
 	"github.com/tofee-iac/tofee/pkg/workflows"
 	temporal "github.com/zigflow/helpers"
@@ -25,7 +32,8 @@ import (
 
 type applyCmdOpts struct {
 	commonOpts
-	Destroy bool
+	AutoApprove bool
+	Destroy     bool
 }
 
 func applyCmd(opts *applyCmdOpts, temporalOpts *temporal.TemporalOpts) func(cmd *cobra.Command, args []string) error {
@@ -40,9 +48,26 @@ func applyCmd(opts *applyCmdOpts, temporalOpts *temporal.TemporalOpts) func(cmd 
 			planID = args[0]
 		}
 
+		requireApproval := !opts.AutoApprove && planID == ""
+
 		operation := tofu.OperationApply
 		if opts.Destroy {
 			operation = tofu.OperationDestroy
+		}
+
+		log.Debug().Msg("Ensuring a plan exists that can be approved")
+		planID, err = ensurePlan(cmd, opts, temporalOpts, workspaceName, planID)
+		if err != nil {
+			return err
+		}
+
+		if requireApproval {
+			log.Info().Msg("Waiting for approval for plan")
+			if err := confirmApply(cmd, workspaceName, planID, operation); err != nil {
+				return err
+			}
+		} else {
+			log.Info().Str("planId", planID).Msg("Applying without interactive confirmation")
 		}
 
 		result, err := updateStackWorkflow[workflows.ApplyResult](
@@ -51,7 +76,7 @@ func applyCmd(opts *applyCmdOpts, temporalOpts *temporal.TemporalOpts) func(cmd 
 			workspaceName,
 			workflows.StackWorkflowApplyUpdate,
 			&workflows.ApplyInput{
-				Destroy:  opts.Destroy,
+				Destroy:  opts.Destroy && planID == "",
 				FilePath: opts.FilePath,
 				PlanID:   planID,
 			},
@@ -70,6 +95,88 @@ func applyCmd(opts *applyCmdOpts, temporalOpts *temporal.TemporalOpts) func(cmd 
 	}
 }
 
+func confirmApply(cmd *cobra.Command, workspaceName, planID, operation string) error {
+	if _, err := fmt.Fprintf(
+		cmd.ErrOrStderr(),
+		"\nApprove %s using plan %q in workspace %q?\n"+
+			"Only 'yes' will be accepted.\n\nEnter a value: ",
+		operation,
+		planID,
+		workspaceName,
+	); err != nil {
+		return fmt.Errorf("write approval prompt: %w", err)
+	}
+
+	scanner := bufio.NewScanner(cmd.InOrStdin())
+
+	if !scanner.Scan() {
+		if err := scanner.Err(); err != nil {
+			return gh.FatalError{
+				Cause: err,
+				Msg:   "Unable to read approval",
+			}
+		}
+
+		return gh.FatalError{
+			Msg: "Operation cancelled: approval was not provided.",
+		}
+	}
+
+	if strings.TrimSpace(scanner.Text()) != "yes" {
+		return gh.FatalError{
+			Msg: "Operation cancelled.",
+		}
+	}
+
+	return nil
+}
+
+func ensurePlan(
+	cmd *cobra.Command,
+	opts *applyCmdOpts,
+	temporalOpts *temporal.TemporalOpts,
+	workspaceName, planID string,
+) (string, error) {
+	if planID != "" {
+		log.Debug().Str("planId", planID).Msg("Plan already exists")
+		return planID, nil
+	}
+
+	log.Debug().Msg("Plan does not exist - create a plan for approval")
+
+	planned, planErr := createPlan(
+		cmd,
+		temporalOpts,
+		workspaceName,
+		&workflows.PlanInput{
+			Destroy:  opts.Destroy,
+			FilePath: opts.FilePath,
+		},
+	)
+
+	preview := &tofu.UIResult{
+		Operation: tofu.OperationPlan,
+	}
+	if planned != nil {
+		preview.PlanID = planned.WorkflowID
+		preview.Events = planned.Events
+	}
+
+	if planErr != nil {
+		return "", opts.renderResult(cmd, preview, planErr)
+	}
+
+	preview.Status = "succeeded"
+	if err := preview.Render(
+		cmd.ErrOrStderr(),
+		tofu.OutputTable,
+	); err != nil {
+		return "", err
+	}
+
+	return planned.WorkflowID, nil
+}
+
 func newApplyCmd(temporalOpts *temporal.TemporalOpts) *cobra.Command {
 	var opts applyCmdOpts
 
@@ -82,6 +189,11 @@ func newApplyCmd(temporalOpts *temporal.TemporalOpts) *cobra.Command {
 	}
 
 	opts.addFlags(cmd)
+
+	cmd.Flags().BoolVar(
+		&opts.AutoApprove, "auto-approve",
+		viper.GetBool("auto_approve"), "Skip interactive approval of plan before applying",
+	)
 
 	return cmd
 }

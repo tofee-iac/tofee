@@ -17,6 +17,7 @@
 package cmd
 
 import (
+	gh "github.com/mrsimonemms/golang-helpers"
 	"github.com/spf13/cobra"
 	"github.com/spf13/viper"
 	"github.com/tofee-iac/tofee/pkg/tofu"
@@ -29,6 +30,33 @@ type planCmdOpts struct {
 	Destroy bool
 }
 
+func createPlan(
+	cmd *cobra.Command,
+	temporalOpts *temporal.TemporalOpts,
+	workspaceName string,
+	input *workflows.PlanInput,
+) (*workflows.PlanResult, error) {
+	result, err := updateStackWorkflow[workflows.PlanResult](
+		cmd.Context(),
+		temporalOpts,
+		workspaceName,
+		workflows.StackWorkflowPlanUpdate,
+		input,
+		renderStreamEvent(cmd.ErrOrStderr()),
+	)
+	if err != nil {
+		return nil, err
+	}
+
+	if result == nil || result.WorkflowID == "" {
+		return nil, gh.FatalError{
+			Msg: "Planning completed without returning a plan ID",
+		}
+	}
+
+	return result, nil
+}
+
 func planCmd(opts *planCmdOpts, temporalOpts *temporal.TemporalOpts) func(cmd *cobra.Command, args []string) error {
 	return func(cmd *cobra.Command, args []string) error {
 		workspaceName, err := getWorkspaceName()
@@ -36,17 +64,10 @@ func planCmd(opts *planCmdOpts, temporalOpts *temporal.TemporalOpts) func(cmd *c
 			return err
 		}
 
-		result, err := updateStackWorkflow[workflows.PlanResult](
-			cmd.Context(),
-			temporalOpts,
-			workspaceName,
-			workflows.StackWorkflowPlanUpdate,
-			&workflows.PlanInput{
-				Destroy:  opts.Destroy,
-				FilePath: opts.FilePath,
-			},
-			renderStreamEvent(cmd.ErrOrStderr()),
-		)
+		result, err := createPlan(cmd, temporalOpts, workspaceName, &workflows.PlanInput{
+			Destroy:  opts.Destroy,
+			FilePath: opts.FilePath,
+		})
 		uiResult := &tofu.UIResult{
 			Operation: tofu.OperationPlan,
 		}
