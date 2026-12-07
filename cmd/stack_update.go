@@ -18,12 +18,22 @@ package cmd
 
 import (
 	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"strings"
+	"time"
 
 	gh "github.com/mrsimonemms/golang-helpers"
+	"github.com/rs/zerolog/log"
 	tmprl "github.com/tofee-iac/tofee/pkg/temporal"
+	"github.com/tofee-iac/tofee/pkg/tofu"
 	"github.com/tofee-iac/tofee/pkg/workflows"
 	temporal "github.com/zigflow/helpers"
 	"go.temporal.io/sdk/client"
+	"go.temporal.io/sdk/contrib/workflowstreams"
+	"go.temporal.io/sdk/converter"
 )
 
 // updateStackWorkflow connects to Temporal, sends an Update to the workspace's
@@ -34,6 +44,7 @@ func updateStackWorkflow[R any](
 	temporalOpts *temporal.TemporalOpts,
 	workspaceName, updateName string,
 	input any,
+	onEvent func(tofu.StreamEvent) error,
 ) (*R, error) {
 	c, err := tmprl.NewConnection(temporalOpts)
 	if err != nil {
@@ -64,6 +75,15 @@ func updateStackWorkflow[R any](
 		}
 	}
 
+	stopStreaming := subscribeStackOutput(
+		ctx,
+		c,
+		workflows.GetWorkflowIDFromWorkspaceName(workspaceName),
+		handler.UpdateID(),
+		onEvent,
+	)
+	defer stopStreaming()
+
 	var result *R
 	if err := handler.Get(ctx, &result); err != nil {
 		return nil, gh.FatalError{
@@ -73,4 +93,102 @@ func updateStackWorkflow[R any](
 	}
 
 	return result, nil
+}
+
+func subscribeStackOutput(
+	ctx context.Context,
+	c client.Client,
+	workspaceID, updateID string,
+	onEvent func(tofu.StreamEvent) error,
+) func() {
+	streamCtx, cancel := context.WithCancel(ctx)
+	done := make(chan error, 1)
+
+	go func() {
+		stream := workflowstreams.NewClient(
+			c,
+			workspaceID,
+			workflowstreams.Options{},
+		)
+
+		defer func() {
+			closeCtx, closeCancel := context.WithTimeout(
+				context.Background(),
+				5*time.Second,
+			)
+			defer closeCancel()
+
+			if err := stream.Close(closeCtx); err != nil {
+				log.Warn().Err(err).Msg("Error closing output stream")
+			}
+		}()
+
+		for item, err := range stream.Subscribe(
+			streamCtx,
+			workflowstreams.SubscribeOptions{
+				Topics:     []string{tofu.StreamTopic(updateID)},
+				FromOffset: 0,
+			},
+		) {
+			if err != nil {
+				done <- err
+				return
+			}
+
+			var event tofu.StreamEvent
+			if err := converter.GetDefaultDataConverter().FromPayload(
+				item.Data,
+				&event,
+			); err != nil {
+				done <- err
+				return
+			}
+
+			if onEvent != nil {
+				if err := onEvent(event); err != nil {
+					done <- err
+					return
+				}
+			}
+		}
+
+		done <- nil
+	}()
+
+	return func() {
+		cancel()
+
+		err := <-done
+		if err != nil && !errors.Is(err, context.Canceled) {
+			log.Warn().Err(err).Msg("Error receiving command output")
+		}
+	}
+}
+
+func renderStreamEvent(out io.Writer) func(tofu.StreamEvent) error {
+	return func(event tofu.StreamEvent) error {
+		message := event.Text
+
+		if len(event.Event) > 0 {
+			var uiEvent tofu.UIEvent
+			if err := json.Unmarshal(event.Event, &uiEvent); err != nil {
+				return fmt.Errorf("decode streamed event: %w", err)
+			}
+
+			message = uiEvent.Message
+		}
+
+		if strings.TrimSpace(message) == "" {
+			return nil
+		}
+
+		_, err := fmt.Fprintf(
+			out,
+			"[%s attempt %d] %s\n",
+			event.Stage,
+			event.Attempt,
+			message,
+		)
+		return err
+	}
 }

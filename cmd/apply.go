@@ -55,6 +55,7 @@ func applyCmd(opts *applyCmdOpts, temporalOpts *temporal.TemporalOpts) func(cmd 
 				FilePath: opts.FilePath,
 				PlanID:   planID,
 			},
+			renderStreamEvent(cmd.ErrOrStderr()),
 		)
 
 		uiResult := &tofu.UIResult{

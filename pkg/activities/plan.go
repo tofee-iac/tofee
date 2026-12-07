@@ -30,6 +30,7 @@ import (
 type PlanInput struct {
 	Destroy       bool   `json:"destroy,omitempty"`
 	Dir           string `json:"directory"`
+	OperationID   string `json:"operationId"`
 	WorkspaceName string `json:"workspaceName"`
 }
 
@@ -52,7 +53,7 @@ func (a *Activities) Plan(ctx context.Context, input *PlanInput) (*PlanResult, e
 		return nil, err
 	}
 
-	output := newCommandOutput(ctx)
+	output := newCommandOutput(ctx, input.WorkspaceName, input.OperationID, tofu.OperationPlan)
 	defer output.Flush()
 
 	result, err := a.tf.Plan(

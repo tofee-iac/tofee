@@ -45,6 +45,7 @@ func planCmd(opts *planCmdOpts, temporalOpts *temporal.TemporalOpts) func(cmd *c
 				Destroy:  opts.Destroy,
 				FilePath: opts.FilePath,
 			},
+			renderStreamEvent(cmd.ErrOrStderr()),
 		)
 		uiResult := &tofu.UIResult{
 			Operation: tofu.OperationPlan,

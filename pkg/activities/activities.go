@@ -19,12 +19,15 @@ package activities
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"fmt"
 	"io"
+	"time"
 
 	"github.com/tofee-iac/tofee/pkg/tofu"
 	"github.com/tofee-iac/tofee/pkg/utils"
 	"go.temporal.io/sdk/activity"
+	"go.temporal.io/sdk/contrib/workflowstreams"
 )
 
 type Activities struct {
@@ -40,6 +43,8 @@ type commandOutput struct {
 	stderrText bytes.Buffer
 	stdoutLog  *utils.LineWriter
 	stderrLog  *utils.LineWriter
+
+	closeStream func()
 }
 
 func NewActivities(backendAddress, tmpDir string) (*Activities, error) {
@@ -54,19 +59,42 @@ func NewActivities(backendAddress, tmpDir string) (*Activities, error) {
 	}, nil
 }
 
-func newCommandOutput(ctx context.Context) *commandOutput {
+func newCommandOutput(ctx context.Context, workspaceID, updateID, stage string) *commandOutput {
 	logger := activity.GetLogger(ctx)
+	info := activity.GetInfo(ctx)
+
+	stream := workflowstreams.NewClient(
+		activity.GetClient(ctx),
+		workspaceID,
+		workflowstreams.Options{
+			BatchInterval:    250 * time.Millisecond,
+			MaxBatchSize:     50,
+			MaxRetryDuration: 5 * time.Second,
+		},
+	)
+
+	topic := stream.Topic(tofu.StreamTopic(updateID))
 
 	output := &commandOutput{
 		stdoutLog: &utils.LineWriter{
 			LogLine: func(line string) {
 				logger.Info("OpenTofu output", "stream", "stdout", "line", line)
+				publishStream(topic, &info, stage, "stdout", line)
 			},
 		},
 		stderrLog: &utils.LineWriter{
 			LogLine: func(line string) {
 				logger.Warn("OpenTofu output", "stream", "stderr", "line", line)
+				publishStream(topic, &info, stage, "stderr", line)
 			},
+		},
+		closeStream: func() {
+			closeCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+			defer cancel()
+
+			if err := stream.Close(closeCtx); err != nil {
+				logger.Warn("Error flushing command stream", "error", err)
+			}
 		},
 	}
 
@@ -79,4 +107,26 @@ func newCommandOutput(ctx context.Context) *commandOutput {
 func (o *commandOutput) Flush() {
 	o.stdoutLog.Flush()
 	o.stderrLog.Flush()
+	o.closeStream()
+}
+
+func publishStream(topic *workflowstreams.TopicHandle, info *activity.Info, stage, source, line string) {
+	event := tofu.StreamEvent{
+		Stage:      stage,
+		Stream:     source,
+		ActivityID: info.ActivityID,
+		Attempt:    info.Attempt,
+	}
+
+	var header struct {
+		Type string `json:"type"`
+	}
+
+	if err := json.Unmarshal([]byte(line), &header); err == nil && header.Type != "" {
+		event.Event = json.RawMessage(line)
+	} else {
+		event.Text = line
+	}
+
+	topic.Publish(event, false)
 }

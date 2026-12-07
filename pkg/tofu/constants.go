@@ -23,6 +23,7 @@ const (
 )
 
 const (
+	OperationInit    = "init"
 	OperationPlan    = "plan"
 	OperationApply   = "apply"
 	OperationDestroy = "destroy"
