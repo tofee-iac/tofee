@@ -21,11 +21,13 @@ import (
 	"strings"
 
 	"github.com/tofee-iac/tofee/pkg/tofee"
+	"github.com/tofee-iac/tofee/pkg/tofu"
 	"go.temporal.io/sdk/activity"
 )
 
 type InitInput struct {
 	Dir           string `json:"directory"`
+	OperationID   string `json:"operationId"`
 	WorkspaceName string `json:"workspaceName"`
 }
 
@@ -33,7 +35,7 @@ func (a *Activities) Init(ctx context.Context, input *InitInput) error {
 	logger := activity.GetLogger(ctx)
 	logger.Info("Initialising workspace", "directory", input.Dir)
 
-	output := newCommandOutput(ctx)
+	output := newCommandOutput(ctx, input.WorkspaceName, input.OperationID, tofu.OperationInit)
 	defer output.Flush()
 
 	if err := a.tf.Init(ctx, input.WorkspaceName, input.Dir, output.Stdout, output.Stderr); err != nil {

@@ -30,6 +30,7 @@ import (
 	"github.com/tofee-iac/tofee/pkg/utils"
 	enumspb "go.temporal.io/api/enums/v1"
 	"go.temporal.io/sdk/client"
+	"go.temporal.io/sdk/contrib/workflowstreams"
 	"go.temporal.io/sdk/temporal"
 	"go.temporal.io/sdk/workflow"
 )
@@ -43,6 +44,8 @@ type stackState struct {
 	RevisionID              *uuid.UUID   `json:"revisionId"`
 	State                   []byte       `json:"tfState"`
 	StateChangedDuringApply bool         `json:"stateChangedDuringApply,omitempty"`
+
+	StreamState *workflowstreams.WorkflowStreamState `json:"streamState,omitempty"`
 }
 
 type DeleteInput struct {
@@ -119,11 +122,16 @@ func StackWorkflow(ctx workflow.Context, state *stackState) error {
 		}
 	}
 
+	stream, err := workflowstreams.NewWorkflowStream(ctx, state.StreamState)
+	if err != nil {
+		return fmt.Errorf("create workspace stream: %w", err)
+	}
+
 	logger := workflow.GetLogger(ctx)
 	logger.Info("Creating new workspace", "workspace", workspaceName, "runId", runID, "revisionId", state.RevisionID)
 
 	// Register listeners to plan/apply/delete changes
-	if err := registerStackWorkflowListeners(ctx, state); err != nil {
+	if err := registerStackWorkflowListeners(ctx, state, stream); err != nil {
 		return err
 	}
 
@@ -143,7 +151,15 @@ func StackWorkflow(ctx workflow.Context, state *stackState) error {
 
 	logger.Info("Continuing as new", "workspace", workspaceName, "runId", runID)
 	state.ContinueAsNewRequested = false
-	return workflow.NewContinueAsNewError(ctx, StackWorkflow, state)
+
+	return stream.NewContinueAsNewError(
+		ctx,
+		StackWorkflow,
+		func(streamState *workflowstreams.WorkflowStreamState) []any {
+			state.StreamState = streamState
+			return []any{state}
+		},
+	)
 }
 
 func checkChangeCanBeMade(ctx workflow.Context, state *stackState) error {
@@ -206,8 +222,22 @@ func checkStackWorkflowCanBeDeleted(ctx workflow.Context, state *stackState, inp
 	return nil
 }
 
-func registerStackWorkflowListeners(ctx workflow.Context, state *stackState) error {
-	if err := registerStackWorkflowOperationListeners(ctx, state); err != nil {
+func endStackWorkflowStream(ctx workflow.Context, stream *workflowstreams.WorkflowStream) {
+	logger := workflow.GetLogger(ctx)
+
+	updateID := workflow.GetCurrentUpdateInfo(ctx).ID
+
+	if err := stream.Topic(tofu.StreamTopic(updateID)).Publish(
+		tofu.StreamEvent{End: true},
+	); err != nil {
+		logger.Warn("Error publishing stream end marker", "error", err)
+	}
+
+	trimStackWorkflowStream(ctx, stream)
+}
+
+func registerStackWorkflowListeners(ctx workflow.Context, state *stackState, stream *workflowstreams.WorkflowStream) error {
+	if err := registerStackWorkflowOperationListeners(ctx, state, stream); err != nil {
 		return err
 	}
 
@@ -218,7 +248,7 @@ func registerStackWorkflowListeners(ctx workflow.Context, state *stackState) err
 	return nil
 }
 
-func registerStackWorkflowOperationListeners(ctx workflow.Context, state *stackState) error {
+func registerStackWorkflowOperationListeners(ctx workflow.Context, state *stackState, stream *workflowstreams.WorkflowStream) error {
 	info := workflow.GetInfo(ctx)
 	logger := workflow.GetLogger(ctx)
 
@@ -230,7 +260,9 @@ func registerStackWorkflowOperationListeners(ctx workflow.Context, state *stackS
 		ctx,
 		StackWorkflowPlanUpdate,
 		func(ctx workflow.Context, input *PlanInput) (*PlanResult, error) {
-			return stackWorkflowPlanUpdateHandler(ctx, state, input)
+			result, err := stackWorkflowPlanUpdateHandler(ctx, state, input)
+			endStackWorkflowStream(ctx, stream)
+			return result, err
 		},
 		workflow.UpdateHandlerOptions{
 			Validator: func(ctx workflow.Context, input *PlanInput) error {
@@ -246,7 +278,14 @@ func registerStackWorkflowOperationListeners(ctx workflow.Context, state *stackS
 		ctx,
 		StackWorkflowApplyUpdate,
 		func(ctx workflow.Context, input *ApplyInput) (*ApplyResult, error) {
-			return stackWorkflowApplyUpdateHandler(ctx, state, input)
+			result, err := stackWorkflowApplyUpdateHandler(ctx, state, input)
+			endStackWorkflowStream(ctx, stream)
+
+			if state.ContinueAsNewRequested {
+				stream.DetachPollers()
+			}
+
+			return result, err
 		},
 		workflow.UpdateHandlerOptions{
 			Validator: func(ctx workflow.Context, input *ApplyInput) error {
@@ -262,7 +301,12 @@ func registerStackWorkflowOperationListeners(ctx workflow.Context, state *stackS
 		ctx,
 		StackWorkflowDeleteUpdate,
 		func(ctx workflow.Context, input *DeleteInput) error {
-			return stackWorkflowDeleteUpdateHandler(ctx, state, input)
+			if err := stackWorkflowDeleteUpdateHandler(ctx, state, input); err != nil {
+				return err
+			}
+
+			stream.DetachPollers()
+			return nil
 		},
 		workflow.UpdateHandlerOptions{
 			Validator: func(ctx workflow.Context, input *DeleteInput) error {
@@ -365,6 +409,7 @@ func stackWorkflowApplyUpdateHandler(ctx workflow.Context, state *stackState, in
 	logger := workflow.GetLogger(ctx)
 
 	workspaceName := workflow.GetInfo(ctx).WorkflowExecution.ID
+	operationID := workflow.GetCurrentUpdateInfo(ctx).ID
 
 	if err := checkChangeCanBeMade(ctx, state); err != nil {
 		return nil, err
@@ -423,6 +468,7 @@ func stackWorkflowApplyUpdateHandler(ctx workflow.Context, state *stackState, in
 	logger.Info("Running init activity")
 	if err := workflow.ExecuteActivity(ctx, a.Init, activities.InitInput{
 		Dir:           cloneResult.Dir,
+		OperationID:   operationID,
 		WorkspaceName: workspaceName,
 	}).Get(ctx, nil); err != nil {
 		logger.Error("Error executing init activity", "error", err)
@@ -433,6 +479,7 @@ func stackWorkflowApplyUpdateHandler(ctx workflow.Context, state *stackState, in
 	applyInput := activities.ApplyInput{
 		Destroy:       input.Destroy,
 		Dir:           cloneResult.Dir,
+		OperationID:   operationID,
 		WorkspaceName: workspaceName,
 	}
 
@@ -583,6 +630,7 @@ func stackWorkflowPlanUpdateHandler(ctx workflow.Context, state *stackState, inp
 			RevisionID:    revisionID,
 			Destroy:       input.Destroy,
 			FilePath:      input.FilePath,
+			OperationID:   workflow.GetCurrentUpdateInfo(ctx).ID,
 		},
 	)
 
@@ -721,6 +769,25 @@ func stackWorkflowWriteStateUpdateHandler(ctx workflow.Context, state *stackStat
 	}
 
 	return true, nil
+}
+
+func trimStackWorkflowStream(ctx workflow.Context, stream *workflowstreams.WorkflowStream) {
+	logger := workflow.GetLogger(ctx)
+
+	snapshot, err := stream.GetState(streamTTL)
+	if err != nil {
+		logger.Warn("Error reading progress stream", "error", err)
+		return
+	}
+
+	excess := len(snapshot.Log) - retainedProgressEvents
+	if excess <= 0 {
+		return
+	}
+
+	if err := stream.Truncate(snapshot.BaseOffset + int64(excess)); err != nil {
+		logger.Warn("Error trimming progress stream", "error", err)
+	}
 }
 
 func waitForStackWorkflowPlan(

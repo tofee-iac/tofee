@@ -30,6 +30,7 @@ import (
 type ApplyInput struct {
 	Destroy       bool   `json:"destroy,omitempty"`
 	Dir           string `json:"directory"`
+	OperationID   string `json:"operationId"`
 	PlanFile      string `json:"planFile"`
 	Plan          []byte `json:"plan,omitempty"`
 	WorkspaceName string `json:"workspaceName"`
@@ -48,7 +49,12 @@ func (a *Activities) Apply(ctx context.Context, input *ApplyInput) (tofu.UIEvent
 		}
 	}
 
-	output := newCommandOutput(ctx)
+	operation := tofu.OperationApply
+	if input.Destroy {
+		operation = tofu.OperationDestroy
+	}
+
+	output := newCommandOutput(ctx, input.WorkspaceName, input.OperationID, operation)
 	defer output.Flush()
 
 	events, err := a.tf.Apply(
@@ -62,11 +68,6 @@ func (a *Activities) Apply(ctx context.Context, input *ApplyInput) (tofu.UIEvent
 	)
 	if err != nil {
 		logger.Error("Error applying workspace", "error", err)
-
-		operation := tofu.OperationApply
-		if input.Destroy {
-			operation = tofu.OperationDestroy
-		}
 
 		return nil, tofee.NewOperationFailureError(
 			operation,

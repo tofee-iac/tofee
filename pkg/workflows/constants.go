@@ -18,6 +18,7 @@ package workflows
 
 import (
 	"errors"
+	"time"
 
 	"github.com/tofee-iac/tofee/pkg/activities"
 )
@@ -58,3 +59,7 @@ const (
 	TypeWorkspaceDeleteBlocked = "WorkspaceDeleteBlocked"
 	TypeEmptyInput             = "EmptyInput"
 )
+
+const retainedProgressEvents = 100
+
+const streamTTL = 15 * time.Minute

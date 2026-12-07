@@ -16,4 +16,4 @@
 
 set -e
 
-LOG_LEVEL=debug go run ../../ destroy
+LOG_LEVEL=debug go run ../../ destroy --auto-approve

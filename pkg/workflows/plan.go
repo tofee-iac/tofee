@@ -29,6 +29,8 @@ import (
 
 type PlanState struct {
 	activities.GetPlanResult
+
+	OperationID string `json:"operationId"`
 }
 
 const PlanWorkflowInvalidateSignal = "invalidatePlan"
@@ -120,6 +122,7 @@ func generatePlanWorkflow(ctx workflow.Context, state *PlanState) error {
 		a.Init,
 		activities.InitInput{
 			Dir:           cloneResult.Dir,
+			OperationID:   state.OperationID,
 			WorkspaceName: state.WorkspaceName,
 		},
 	).Get(ctx, nil); err != nil {
@@ -134,6 +137,7 @@ func generatePlanWorkflow(ctx workflow.Context, state *PlanState) error {
 		activities.PlanInput{
 			Destroy:       state.Destroy,
 			Dir:           cloneResult.Dir,
+			OperationID:   state.OperationID,
 			WorkspaceName: state.WorkspaceName,
 		},
 	).Get(ctx, &planResult); err != nil {

@@ -16,4 +16,4 @@
 
 set -e
 
-LOG_LEVEL=debug go run ../../ apply
+LOG_LEVEL=debug go run ../../ apply --auto-approve
