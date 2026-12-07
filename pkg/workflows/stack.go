@@ -26,6 +26,7 @@ import (
 	"uuid"
 
 	"github.com/tofee-iac/tofee/pkg/activities"
+	"github.com/tofee-iac/tofee/pkg/tofee"
 	"github.com/tofee-iac/tofee/pkg/tofu"
 	"github.com/tofee-iac/tofee/pkg/utils"
 	enumspb "go.temporal.io/api/enums/v1"
@@ -129,6 +130,8 @@ func StackWorkflow(ctx workflow.Context, state *stackState) error {
 
 	logger := workflow.GetLogger(ctx)
 	logger.Info("Creating new workspace", "workspace", workspaceName, "runId", runID, "revisionId", state.RevisionID)
+
+	syncStackWorkflowSearchAttributes(ctx, state)
 
 	// Register listeners to plan/apply/delete changes
 	if err := registerStackWorkflowListeners(ctx, state, stream); err != nil {
@@ -428,6 +431,8 @@ func stackWorkflowApplyUpdateHandler(ctx workflow.Context, state *stackState, in
 		}
 	}()
 
+	syncStackWorkflowSearchAttributes(ctx, state)
+
 	ctx = workflow.WithActivityOptions(ctx, workflow.ActivityOptions{
 		StartToCloseTimeout: time.Hour,
 		RetryPolicy: &temporal.RetryPolicy{
@@ -528,6 +533,9 @@ func finishStackWorkflowApply(ctx workflow.Context, state *stackState, planID st
 	// Keep mutations blocked until revision processing and invalidation finish.
 	defer func() {
 		state.ApplyInProgress = false
+
+		syncStackWorkflowSearchAttributes(ctx, state)
+
 		logger.Debug("Ending apply", "status", state.ApplyInProgress, "revisionId", state.RevisionID)
 	}()
 
@@ -596,9 +604,12 @@ func stackWorkflowDeleteUpdateHandler(ctx workflow.Context, state *stackState, i
 	}
 
 	state.DeleteRequested = true
+	syncStackWorkflowSearchAttributes(ctx, state)
 
 	if err := invalidateStackWorkflowPlans(ctx, state); err != nil {
 		state.DeleteRequested = false
+		syncStackWorkflowSearchAttributes(ctx, state)
+
 		return fmt.Errorf("invalidate workspace plans before deletion: %w", err)
 	}
 
@@ -616,10 +627,16 @@ func stackWorkflowPlanUpdateHandler(ctx workflow.Context, state *stackState, inp
 		return nil, fmt.Errorf("error creating plan id: %w", err)
 	}
 
+	mode := "apply"
+	if input.Destroy {
+		mode = "destroy"
+	}
+
 	childCtx := workflow.WithChildOptions(ctx, workflow.ChildWorkflowOptions{
-		WorkflowID:        fmt.Sprintf("plan:%s", planID),
-		TaskQueue:         TaskQueue,
-		ParentClosePolicy: enumspb.PARENT_CLOSE_POLICY_ABANDON,
+		WorkflowID:            fmt.Sprintf("plan:%s", planID),
+		TaskQueue:             TaskQueue,
+		ParentClosePolicy:     enumspb.PARENT_CLOSE_POLICY_ABANDON,
+		TypedSearchAttributes: tofee.PlanSearchAttributes(mode, revisionID.String()),
 	})
 
 	child := workflow.ExecuteChildWorkflow(
@@ -679,6 +696,8 @@ func stackWorkflowDeleteStateUpdateHandler(ctx workflow.Context, state *stackSta
 
 	logger.Info("Deleting TF State")
 	state.State = nil
+
+	syncStackWorkflowSearchAttributes(ctx, state)
 
 	return true, nil
 }
@@ -766,9 +785,35 @@ func stackWorkflowWriteStateUpdateHandler(ctx workflow.Context, state *stackStat
 		if state.ApplyInProgress {
 			state.StateChangedDuringApply = true
 		}
+
+		syncStackWorkflowSearchAttributes(ctx, state)
 	}
 
 	return true, nil
+}
+
+func syncStackWorkflowSearchAttributes(ctx workflow.Context, state *stackState) {
+	logger := workflow.GetLogger(ctx)
+
+	logger.Debug("Update stack workflow search attributes")
+
+	hasResources, err := tofu.HasManagedResources(state.State)
+	if err != nil {
+		logger.Warn("Error checking workspace resources for search attributes", "error", err)
+		return
+	}
+
+	phase := tofee.PhaseIdle
+	if state.ApplyInProgress {
+		phase = tofee.PhaseApplying
+	}
+	if state.DeleteRequested {
+		phase = tofee.PhaseDeleting
+	}
+
+	if err := tofee.UpdateWorkspaceSearchAttributes(ctx, state.RevisionID, hasResources, phase); err != nil {
+		logger.Warn("Error updating workspace search attributes", "error", err)
+	}
 }
 
 func trimStackWorkflowStream(ctx workflow.Context, stream *workflowstreams.WorkflowStream) {

@@ -22,6 +22,7 @@ import (
 	"uuid"
 
 	"github.com/tofee-iac/tofee/pkg/activities"
+	"github.com/tofee-iac/tofee/pkg/tofee"
 	"github.com/tofee-iac/tofee/pkg/tofu"
 	"go.temporal.io/sdk/temporal"
 	"go.temporal.io/sdk/workflow"
@@ -97,7 +98,11 @@ func PlanWorkflow(ctx workflow.Context, state *PlanState) error {
 		return err
 	}
 
-	logger.Info("Plan invalidated", "workspace", state.WorkspaceName, "revisionId", state.RevisionID)
+	if err := tofee.UpdatePhase(ctx, tofee.PhaseClosed); err != nil {
+		return fmt.Errorf("set plan phase to closed: %w", err)
+	}
+
+	logger.Info("Plan closed", "workspace", state.WorkspaceName, "revisionId", state.RevisionID)
 	return nil
 }
 
@@ -150,6 +155,10 @@ func generatePlanWorkflow(ctx workflow.Context, state *PlanState) error {
 	state.Plan = planResult.Plan
 	state.DependencyLock = planResult.DependencyLock
 	state.IsReady = true
+
+	if err := tofee.UpdatePhase(ctx, tofee.PhaseReady); err != nil {
+		return fmt.Errorf("set plan phase to ready: %w", err)
+	}
 
 	planID := workflow.GetInfo(ctx).WorkflowExecution.ID
 
