@@ -35,6 +35,37 @@ type Activities struct {
 	tmpDir string
 }
 
+func (a *Activities) startHeartbeat(ctx context.Context) func() {
+	heartbeatCtx, cancel := context.WithCancel(ctx)
+	done := make(chan struct{})
+
+	heartbeatTimeout := 10 * time.Second
+
+	activity.RecordHeartbeat(ctx)
+
+	go func() {
+		defer close(done)
+
+		ticker := time.NewTicker(heartbeatTimeout)
+		defer ticker.Stop()
+
+		for {
+			select {
+			case <-heartbeatCtx.Done():
+				return
+
+			case <-ticker.C:
+				activity.RecordHeartbeat(ctx)
+			}
+		}
+	}()
+
+	return func() {
+		cancel()
+		<-done
+	}
+}
+
 type commandOutput struct {
 	Stdout io.Writer
 	Stderr io.Writer
@@ -45,6 +76,12 @@ type commandOutput struct {
 	stderrLog  *utils.LineWriter
 
 	closeStream func()
+}
+
+func (o *commandOutput) Flush() {
+	o.stdoutLog.Flush()
+	o.stderrLog.Flush()
+	o.closeStream()
 }
 
 func NewActivities(backendAddress, tmpDir string) (*Activities, error) {
@@ -102,12 +139,6 @@ func newCommandOutput(ctx context.Context, workspaceID, updateID, stage string) 
 	output.Stderr = io.MultiWriter(&output.stderrText, output.stderrLog)
 
 	return output
-}
-
-func (o *commandOutput) Flush() {
-	o.stdoutLog.Flush()
-	o.stderrLog.Flush()
-	o.closeStream()
 }
 
 func publishStream(topic *workflowstreams.TopicHandle, info *activity.Info, stage, source, line string) {

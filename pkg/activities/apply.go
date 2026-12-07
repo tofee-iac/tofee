@@ -40,6 +40,9 @@ func (a *Activities) Apply(ctx context.Context, input *ApplyInput) (tofu.UIEvent
 	logger := activity.GetLogger(ctx)
 	logger.Info("Applying workspace")
 
+	stopHeartbeat := a.startHeartbeat(ctx)
+	defer stopHeartbeat()
+
 	var planFile string
 	if len(input.Plan) > 0 {
 		planFile = filepath.Join(input.Dir, "tofee.tfplan")

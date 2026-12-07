@@ -59,6 +59,9 @@ func (a *Activities) GetPlan(ctx context.Context, input *GetPlanInput) (*GetPlan
 		)
 	}
 
+	stopHeartbeat := a.startHeartbeat(ctx)
+	defer stopHeartbeat()
+
 	c := activity.GetClient(ctx)
 
 	response, err := c.QueryWorkflowWithOptions(

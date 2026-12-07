@@ -44,6 +44,9 @@ func (a *Activities) Clone(ctx context.Context, input *CloneInput) (*CloneResult
 	logger := activity.GetLogger(ctx)
 	logger.Info("Cloning workspace", "filePath", input.FilePath)
 
+	stopHeartbeat := a.startHeartbeat(ctx)
+	defer stopHeartbeat()
+
 	logger.Debug("Creating parent directory", "path", a.tmpDir)
 	parent := filepath.Join(a.tmpDir, "tofee")
 	if err := os.MkdirAll(parent, 0o755); err != nil {

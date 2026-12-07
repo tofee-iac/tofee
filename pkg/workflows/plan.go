@@ -64,7 +64,7 @@ func PlanWorkflow(ctx workflow.Context, state *PlanState) error {
 			MaximumInterval:    time.Minute,
 			MaximumAttempts:    5,
 		},
-		// HeartbeatTimeout: time.Minute,
+		HeartbeatTimeout: time.Minute,
 	})
 
 	if err := workflow.SetQueryHandler(ctx, PlanWorkflowGetPlanQuery, func() (*PlanState, error) {

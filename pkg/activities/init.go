@@ -35,6 +35,9 @@ func (a *Activities) Init(ctx context.Context, input *InitInput) error {
 	logger := activity.GetLogger(ctx)
 	logger.Info("Initialising workspace", "directory", input.Dir)
 
+	stopHeartbeat := a.startHeartbeat(ctx)
+	defer stopHeartbeat()
+
 	output := newCommandOutput(ctx, input.WorkspaceName, input.OperationID, tofu.OperationInit)
 	defer output.Flush()
 

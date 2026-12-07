@@ -441,7 +441,7 @@ func stackWorkflowApplyUpdateHandler(ctx workflow.Context, state *stackState, in
 			MaximumInterval:    time.Minute,
 			MaximumAttempts:    5,
 		},
-		// HeartbeatTimeout: time.Minute,
+		HeartbeatTimeout: time.Minute,
 	})
 
 	sourcePath := input.FilePath

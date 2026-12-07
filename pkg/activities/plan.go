@@ -44,6 +44,9 @@ func (a *Activities) Plan(ctx context.Context, input *PlanInput) (*PlanResult, e
 	logger := activity.GetLogger(ctx)
 	logger.Info("Planning workspace")
 
+	stopHeartbeat := a.startHeartbeat(ctx)
+	defer stopHeartbeat()
+
 	logger.Debug("Creating temporary file")
 
 	logger.Debug("Creating temporary directory")
