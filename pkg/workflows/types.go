@@ -18,12 +18,43 @@ package workflows
 
 import (
 	"fmt"
+	"math"
 	"time"
+
+	"go.temporal.io/sdk/temporal"
 )
 
 type CommonInput struct {
-	FilePath string        `json:"filePath"`
-	Timeout  time.Duration `json:"timeout,omitempty"`
+	FilePath         string        `json:"filePath"`
+	Timeout          time.Duration `json:"timeout,omitempty"`
+	MaxAttempts      int32         `json:"maxAttempts,omitempty"`
+	RetryInterval    time.Duration `json:"retryInterval,omitempty"`
+	RetryMaxInterval time.Duration `json:"retryMaxInterval,omitempty"`
+	RetryBackoff     float64       `json:"retryBackoff,omitempty"`
+}
+
+func (c CommonInput) RetryPolicy() *temporal.RetryPolicy {
+	policy := &temporal.RetryPolicy{
+		InitialInterval:    c.RetryInterval,
+		BackoffCoefficient: c.RetryBackoff,
+		MaximumInterval:    c.RetryMaxInterval,
+		MaximumAttempts:    c.MaxAttempts,
+	}
+
+	if policy.InitialInterval == 0 {
+		policy.InitialInterval = DefaultRetryInterval
+	}
+	if policy.BackoffCoefficient == 0 {
+		policy.BackoffCoefficient = DefaultRetryBackoff
+	}
+	if policy.MaximumInterval == 0 {
+		policy.MaximumInterval = DefaultRetryMaxInterval
+	}
+	if policy.MaximumAttempts == 0 {
+		policy.MaximumAttempts = DefaultMaxAttempts
+	}
+
+	return policy
 }
 
 func (c CommonInput) Validate() error {
@@ -33,6 +64,30 @@ func (c CommonInput) Validate() error {
 
 	if c.Timeout < 0 {
 		return fmt.Errorf("timeout must not be negative")
+	}
+
+	if c.MaxAttempts < 0 {
+		return fmt.Errorf("maximum attempts must not be negative")
+	}
+
+	if c.RetryInterval < 0 {
+		return fmt.Errorf("retry interval must not be negative")
+	}
+
+	if c.RetryMaxInterval < 0 {
+		return fmt.Errorf("maximum retry interval must not be negative")
+	}
+
+	policy := c.RetryPolicy()
+
+	if math.IsNaN(policy.BackoffCoefficient) ||
+		math.IsInf(policy.BackoffCoefficient, 0) ||
+		policy.BackoffCoefficient < 1 {
+		return fmt.Errorf("retry backoff must be a finite number greater than or equal to one")
+	}
+
+	if policy.MaximumInterval < policy.InitialInterval {
+		return fmt.Errorf("maximum retry interval must not be less than the initial retry interval")
 	}
 
 	return nil

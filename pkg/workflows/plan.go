@@ -31,8 +31,9 @@ import (
 type PlanState struct {
 	activities.GetPlanResult
 
-	OperationID string        `json:"operationId"`
-	Timeout     time.Duration `json:"timeout,omitempty"`
+	OperationID string                `json:"operationId"`
+	RetryPolicy *temporal.RetryPolicy `json:"retryPolicy,omitempty"`
+	Timeout     time.Duration         `json:"timeout,omitempty"`
 }
 
 const PlanWorkflowInvalidateSignal = "invalidatePlan"
@@ -63,15 +64,15 @@ func PlanWorkflow(ctx workflow.Context, state *PlanState) error {
 		timeout = DefaultActivityTimeout
 	}
 
+	retryPolicy := state.RetryPolicy
+	if retryPolicy == nil {
+		retryPolicy = &temporal.RetryPolicy{}
+	}
+
 	ctx = workflow.WithActivityOptions(ctx, workflow.ActivityOptions{
 		StartToCloseTimeout: timeout,
-		RetryPolicy: &temporal.RetryPolicy{
-			InitialInterval:    time.Second,
-			BackoffCoefficient: 2.0,
-			MaximumInterval:    time.Minute,
-			MaximumAttempts:    5,
-		},
-		HeartbeatTimeout: time.Minute,
+		RetryPolicy:         retryPolicy,
+		HeartbeatTimeout:    time.Minute,
 	})
 
 	if err := workflow.SetQueryHandler(ctx, PlanWorkflowGetPlanQuery, func() (*PlanState, error) {

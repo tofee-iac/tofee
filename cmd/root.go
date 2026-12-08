@@ -51,6 +51,12 @@ func (c *commonOpts) addFlags(cmd *cobra.Command) {
 		viper.GetString("file_path"), "Path to Terraform files",
 	)
 
+	viper.SetDefault("max_attempts", workflows.DefaultMaxAttempts)
+	cmd.Flags().Int32Var(
+		&c.MaxAttempts, "max-attempts",
+		viper.GetInt32("max_attempts"), "Maximum attempts including the initial attempt; 1 disables retries",
+	)
+
 	viper.SetDefault("output", tofu.OutputTable)
 	cmd.Flags().StringVarP(
 		&c.Output, "output", "o",
@@ -58,6 +64,24 @@ func (c *commonOpts) addFlags(cmd *cobra.Command) {
 			"Output format: %s, %s, %s",
 			tofu.OutputTable, tofu.OutputJSON, tofu.OutputYAML,
 		),
+	)
+
+	viper.SetDefault("retry_backoff", workflows.DefaultRetryBackoff)
+	cmd.Flags().Float64Var(
+		&c.RetryBackoff, "retry-backoff",
+		viper.GetFloat64("retry_backoff"), "Retry delay multiplier; must be at least 1",
+	)
+
+	viper.SetDefault("retry_interval", workflows.DefaultRetryInterval)
+	cmd.Flags().DurationVar(
+		&c.RetryInterval, "retry-interval",
+		viper.GetDuration("retry_interval"), "Initial delay before retrying a failed execution",
+	)
+
+	viper.SetDefault("retry_max_interval", workflows.DefaultRetryMaxInterval)
+	cmd.Flags().DurationVar(
+		&c.RetryMaxInterval, "retry-max-interval",
+		viper.GetDuration("retry_max_interval"), "Maximum delay between execution attempts",
 	)
 
 	viper.SetDefault("timeout", workflows.DefaultActivityTimeout)
@@ -88,7 +112,23 @@ func (c *commonOpts) preRunE(cmd *cobra.Command, args []string) error {
 		return fmt.Errorf("timeout must be greater than zero")
 	}
 
-	return nil
+	if c.MaxAttempts <= 0 {
+		return fmt.Errorf("max-attempts must be greater than zero")
+	}
+
+	if c.RetryInterval <= 0 {
+		return fmt.Errorf("retry-interval must be greater than zero")
+	}
+
+	if c.RetryMaxInterval <= 0 {
+		return fmt.Errorf("retry-max-interval must be greater than zero")
+	}
+
+	if c.RetryBackoff < 1 {
+		return fmt.Errorf("retry-backoff must be greater than or equal to one")
+	}
+
+	return c.Validate()
 }
 
 func (c *commonOpts) renderResult(cmd *cobra.Command, result *tofu.UIResult, operationErr error) error {

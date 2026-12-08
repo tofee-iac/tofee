@@ -452,13 +452,8 @@ func stackWorkflowApplyUpdateHandler(ctx workflow.Context, state *stackState, in
 
 	ctx = workflow.WithActivityOptions(ctx, workflow.ActivityOptions{
 		StartToCloseTimeout: timeout,
-		RetryPolicy: &temporal.RetryPolicy{
-			InitialInterval:    time.Second,
-			BackoffCoefficient: 2.0,
-			MaximumInterval:    time.Minute,
-			MaximumAttempts:    5,
-		},
-		HeartbeatTimeout: time.Minute,
+		RetryPolicy:         input.RetryPolicy(),
+		HeartbeatTimeout:    time.Minute,
 	})
 
 	sourcePath := input.FilePath
@@ -673,6 +668,7 @@ func stackWorkflowPlanUpdateHandler(ctx workflow.Context, state *stackState, inp
 			Destroy:       input.Destroy,
 			FilePath:      input.FilePath,
 			OperationID:   workflow.GetCurrentUpdateInfo(ctx).ID,
+			RetryPolicy:   input.RetryPolicy(),
 			Timeout:       input.Timeout,
 		},
 	)
