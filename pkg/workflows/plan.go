@@ -31,14 +31,16 @@ import (
 type PlanState struct {
 	activities.GetPlanResult
 
-	OperationID string `json:"operationId"`
+	OperationID string        `json:"operationId"`
+	Timeout     time.Duration `json:"timeout,omitempty"`
 }
 
 const PlanWorkflowInvalidateSignal = "invalidatePlan"
 
 type PlanInput struct {
-	Destroy  bool   `json:"destroy,omitempty"`
-	FilePath string `json:"filePath"`
+	CommonInput
+
+	Destroy bool `json:"destroy,omitempty"`
 }
 
 type PlanResult struct {
@@ -56,8 +58,13 @@ func PlanWorkflow(ctx workflow.Context, state *PlanState) error {
 	logger := workflow.GetLogger(ctx)
 	logger.Info("Creating plan", "workspace", state.WorkspaceName, "revisionId", state.RevisionID)
 
+	timeout := state.Timeout
+	if timeout == 0 {
+		timeout = DefaultActivityTimeout
+	}
+
 	ctx = workflow.WithActivityOptions(ctx, workflow.ActivityOptions{
-		StartToCloseTimeout: time.Hour,
+		StartToCloseTimeout: timeout,
 		RetryPolicy: &temporal.RetryPolicy{
 			InitialInterval:    time.Second,
 			BackoffCoefficient: 2.0,

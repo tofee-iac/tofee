@@ -31,6 +31,7 @@ import (
 	"github.com/tofee-iac/tofee/cmd/workspace"
 	"github.com/tofee-iac/tofee/pkg/tofee"
 	"github.com/tofee-iac/tofee/pkg/tofu"
+	"github.com/tofee-iac/tofee/pkg/workflows"
 	temporal "github.com/zigflow/helpers"
 	"gopkg.in/natefinch/lumberjack.v2"
 )
@@ -38,8 +39,9 @@ import (
 var loggingToFile bool
 
 type commonOpts struct {
-	FilePath string
-	Output   string
+	workflows.CommonInput
+
+	Output string
 }
 
 func (c *commonOpts) addFlags(cmd *cobra.Command) {
@@ -56,6 +58,12 @@ func (c *commonOpts) addFlags(cmd *cobra.Command) {
 			"Output format: %s, %s, %s",
 			tofu.OutputTable, tofu.OutputJSON, tofu.OutputYAML,
 		),
+	)
+
+	viper.SetDefault("timeout", workflows.DefaultActivityTimeout)
+	cmd.Flags().DurationVar(
+		&c.Timeout, "timeout",
+		viper.GetDuration("timeout"), "Maximum duration of each execution attempt, for example 30m or 2h",
 	)
 }
 
@@ -74,6 +82,10 @@ func (c *commonOpts) preRunE(cmd *cobra.Command, args []string) error {
 			"invalid output format %q: expected %s, %s or %s",
 			c.Output, tofu.OutputTable, tofu.OutputJSON, tofu.OutputYAML,
 		)
+	}
+
+	if c.Timeout <= 0 {
+		return fmt.Errorf("timeout must be greater than zero")
 	}
 
 	return nil
@@ -104,6 +116,10 @@ func (c *commonOpts) renderResult(cmd *cobra.Command, result *tofu.UIResult, ope
 	}
 
 	return nil
+}
+
+func (c *commonOpts) workflowInput() workflows.CommonInput {
+	return c.CommonInput
 }
 
 func checkFilePathValid(filePath string) (*string, error) {

@@ -65,8 +65,8 @@ func planCmd(opts *planCmdOpts, temporalOpts *temporal.TemporalOpts) func(cmd *c
 		}
 
 		result, err := createPlan(cmd, temporalOpts, workspaceName, &workflows.PlanInput{
-			Destroy:  opts.Destroy,
-			FilePath: opts.FilePath,
+			CommonInput: opts.workflowInput(),
+			Destroy:     opts.Destroy,
 		})
 		uiResult := &tofu.UIResult{
 			Operation: tofu.OperationPlan,

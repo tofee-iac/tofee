@@ -73,9 +73,10 @@ type UnlockResult struct {
 }
 
 type ApplyInput struct {
-	Destroy  bool   `json:"destroy,omitempty"`
-	FilePath string `json:"filePath"`
-	PlanID   string `json:"planId"`
+	CommonInput
+
+	Destroy bool   `json:"destroy,omitempty"`
+	PlanID  string `json:"planId"`
 }
 
 type ApplyResult struct {
@@ -444,8 +445,13 @@ func stackWorkflowApplyUpdateHandler(ctx workflow.Context, state *stackState, in
 
 	syncStackWorkflowSearchAttributes(ctx, state)
 
+	timeout := input.Timeout
+	if timeout == 0 {
+		timeout = DefaultActivityTimeout
+	}
+
 	ctx = workflow.WithActivityOptions(ctx, workflow.ActivityOptions{
-		StartToCloseTimeout: time.Hour,
+		StartToCloseTimeout: timeout,
 		RetryPolicy: &temporal.RetryPolicy{
 			InitialInterval:    time.Second,
 			BackoffCoefficient: 2.0,
@@ -610,8 +616,8 @@ func stackWorkflowApplyUpdateValidator(ctx workflow.Context, state *stackState, 
 		return fmt.Errorf("requires ApplyInput data")
 	}
 
-	if input.FilePath == "" {
-		return fmt.Errorf("file path is required")
+	if err := input.Validate(); err != nil {
+		return err
 	}
 
 	return checkChangeCanBeMade(ctx, state)
@@ -667,6 +673,7 @@ func stackWorkflowPlanUpdateHandler(ctx workflow.Context, state *stackState, inp
 			Destroy:       input.Destroy,
 			FilePath:      input.FilePath,
 			OperationID:   workflow.GetCurrentUpdateInfo(ctx).ID,
+			Timeout:       input.Timeout,
 		},
 	)
 
@@ -699,8 +706,8 @@ func stackWorkflowPlanUpdateValidator(ctx workflow.Context, state *stackState, i
 		return fmt.Errorf("requires PlanInput data")
 	}
 
-	if input.FilePath == "" {
-		return fmt.Errorf("file path is required")
+	if err := input.Validate(); err != nil {
+		return err
 	}
 
 	return checkChangeCanBeMade(ctx, state)

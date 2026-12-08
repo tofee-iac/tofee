@@ -66,3 +66,5 @@ const (
 const retainedProgressEvents = 100
 
 const streamTTL = 15 * time.Minute
+
+const DefaultActivityTimeout = time.Hour

@@ -76,9 +76,9 @@ func applyCmd(opts *applyCmdOpts, temporalOpts *temporal.TemporalOpts) func(cmd 
 			workspaceName,
 			workflows.StackWorkflowApplyUpdate,
 			&workflows.ApplyInput{
-				Destroy:  opts.Destroy && planID == "",
-				FilePath: opts.FilePath,
-				PlanID:   planID,
+				CommonInput: opts.workflowInput(),
+				Destroy:     opts.Destroy && planID == "",
+				PlanID:      planID,
 			},
 			renderStreamEvent(cmd.ErrOrStderr()),
 		)
@@ -149,8 +149,8 @@ func ensurePlan(
 		temporalOpts,
 		workspaceName,
 		&workflows.PlanInput{
-			Destroy:  opts.Destroy,
-			FilePath: opts.FilePath,
+			CommonInput: opts.workflowInput(),
+			Destroy:     opts.Destroy,
 		},
 	)
 
