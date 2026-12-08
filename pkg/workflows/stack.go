@@ -333,6 +333,17 @@ func registerStackWorkflowStateListeners(ctx workflow.Context, state *stackState
 	workspaceName := info.WorkflowExecution.ID
 	runID := info.WorkflowExecution.RunID
 
+	logger.Debug("Registering lock ID listener", "workspace", workspaceName, "runId", runID)
+	if err := workflow.SetQueryHandler(
+		ctx,
+		StackWorkflowGetLockIDQuery,
+		func() (string, error) {
+			return stackWorkflowGetLockIDQueryHandler(state)
+		},
+	); err != nil {
+		return fmt.Errorf("error registering lock ID handler: %w", err)
+	}
+
 	logger.Debug("Registering delete state listener", "workspace", workspaceName, "runId", runID)
 	if err := workflow.SetUpdateHandler(
 		ctx,
@@ -504,6 +515,14 @@ func stackWorkflowApplyUpdateHandler(ctx workflow.Context, state *stackState, in
 	return &ApplyResult{
 		Events: events,
 	}, nil
+}
+
+func stackWorkflowGetLockIDQueryHandler(state *stackState) (string, error) {
+	if state.LockInfo == nil {
+		return "", nil
+	}
+
+	return state.LockInfo.ID, nil
 }
 
 func getStackWorkflowApplyPlan(ctx workflow.Context, state *stackState, planID string) (*activities.GetPlanResult, error) {

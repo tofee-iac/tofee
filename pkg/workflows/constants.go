@@ -49,7 +49,10 @@ const (
 	StackWorkflowPlanReadySignal = "planReady"
 )
 
-var PlanWorkflowGetPlanQuery = activities.GetPlanQuery
+const (
+	PlanWorkflowGetPlanQuery    = activities.GetPlanQuery
+	StackWorkflowGetLockIDQuery = activities.GetLockIDQuery
+)
 
 const (
 	TaskQueue = "tofee"

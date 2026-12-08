@@ -47,7 +47,12 @@ func (a *Activities) Plan(ctx context.Context, input *PlanInput) (*PlanResult, e
 	stopHeartbeat := a.startHeartbeat(ctx)
 	defer stopHeartbeat()
 
-	logger.Debug("Creating temporary file")
+	output := newCommandOutput(ctx, input.WorkspaceName, input.OperationID, tofu.OperationPlan)
+	defer output.Flush()
+
+	if err := a.unlock(ctx, input.WorkspaceName, input.Dir, output); err != nil {
+		return nil, err
+	}
 
 	logger.Debug("Creating temporary directory")
 	outDir, err := os.MkdirTemp("", "plan-*")
@@ -55,9 +60,6 @@ func (a *Activities) Plan(ctx context.Context, input *PlanInput) (*PlanResult, e
 		logger.Error("Error creating temporary directory", "error", err)
 		return nil, err
 	}
-
-	output := newCommandOutput(ctx, input.WorkspaceName, input.OperationID, tofu.OperationPlan)
-	defer output.Flush()
 
 	result, err := a.tf.Plan(
 		ctx,

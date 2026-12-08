@@ -23,6 +23,7 @@ const (
 const (
 	TypeApplyFailed     = "ApplyFailed"
 	TypeInitFailed      = "InitFailed"
+	TypeInvalidLockID   = "InvalidLockID"
 	TypeInvalidPlanID   = "InvalidPlanID"
 	TypeInvalidPlan     = "InvalidPlan"
 	TypeOperationFailed = "OperationFailed"

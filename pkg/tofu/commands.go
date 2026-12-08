@@ -149,6 +149,45 @@ func (t *Tofu) Plan(
 	return result, nil
 }
 
+func (t *Tofu) Unlock(
+	ctx context.Context,
+	workspace, workingDir, lockID string,
+	stdout, stderr io.Writer,
+) error {
+	if lockID == "" {
+		return fmt.Errorf("%w: lock ID is required", ErrInvalidLockID)
+	}
+
+	output, runErr := t.tofuCmd(
+		ctx,
+		workspace,
+		stdout,
+		stderr,
+		"-chdir", workingDir,
+		"force-unlock",
+		"-json",
+		"-force", lockID,
+	)
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+
+	if runErr == nil {
+		return nil
+	}
+
+	if output != nil {
+		events, decodeErr := decodeUIEvents(
+			bytes.NewReader(output.Stdout.Bytes()),
+		)
+		if decodeErr == nil {
+			return classifyUnlockFailure(events, runErr)
+		}
+	}
+
+	return fmt.Errorf("unlock state: %w", runErr)
+}
+
 func (t *Tofu) Version(ctx context.Context) (string, error) {
 	output, err := t.tofuCmd(ctx, "", nil, nil, "version", "-json")
 	if err != nil {
@@ -261,4 +300,59 @@ func Version(ctx context.Context) (string, error) {
 	t := &Tofu{}
 
 	return t.Version(ctx)
+}
+
+func classifyUnlockFailure(events UIEvents, cause error) error {
+	const invalidLockDiagnostic = "Failed to unlock state: Unexpected HTTP response code 409"
+
+	var messages []string
+
+	for _, event := range events {
+		if event.Type != "diagnostic" {
+			continue
+		}
+
+		var diagnostic struct {
+			Severity string `json:"severity"`
+			Summary  string `json:"summary"`
+			Detail   string `json:"detail"`
+		}
+
+		if err := json.Unmarshal(event.Diagnostic, &diagnostic); err != nil {
+			continue
+		}
+
+		if diagnostic.Severity != "error" {
+			continue
+		}
+
+		summary := strings.TrimSpace(diagnostic.Summary)
+
+		// Specific to our HTTP backend: UNLOCK returns 409 for an ID mismatch.
+		if summary == invalidLockDiagnostic {
+			return fmt.Errorf("%w: %w", ErrInvalidLockID, cause)
+		}
+
+		message := summary
+		if detail := strings.TrimSpace(diagnostic.Detail); detail != "" {
+			if message != "" {
+				message += "\n"
+			}
+			message += detail
+		}
+
+		if message != "" {
+			messages = append(messages, message)
+		}
+	}
+
+	if len(messages) > 0 {
+		return fmt.Errorf(
+			"unlock state: %s: %w",
+			strings.Join(messages, "\n"),
+			cause,
+		)
+	}
+
+	return fmt.Errorf("unlock state: %w", cause)
 }

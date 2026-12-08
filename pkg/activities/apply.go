@@ -43,6 +43,18 @@ func (a *Activities) Apply(ctx context.Context, input *ApplyInput) (tofu.UIEvent
 	stopHeartbeat := a.startHeartbeat(ctx)
 	defer stopHeartbeat()
 
+	operation := tofu.OperationApply
+	if input.Destroy {
+		operation = tofu.OperationDestroy
+	}
+
+	output := newCommandOutput(ctx, input.WorkspaceName, input.OperationID, operation)
+	defer output.Flush()
+
+	if err := a.unlock(ctx, input.WorkspaceName, input.Dir, output); err != nil {
+		return nil, err
+	}
+
 	var planFile string
 	if len(input.Plan) > 0 {
 		planFile = filepath.Join(input.Dir, "tofee.tfplan")
@@ -51,14 +63,6 @@ func (a *Activities) Apply(ctx context.Context, input *ApplyInput) (tofu.UIEvent
 			return nil, fmt.Errorf("error writing saved plan: %w", err)
 		}
 	}
-
-	operation := tofu.OperationApply
-	if input.Destroy {
-		operation = tofu.OperationDestroy
-	}
-
-	output := newCommandOutput(ctx, input.WorkspaceName, input.OperationID, operation)
-	defer output.Flush()
 
 	events, err := a.tf.Apply(
 		ctx,

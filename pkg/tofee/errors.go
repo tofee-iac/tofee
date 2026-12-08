@@ -83,6 +83,11 @@ func OperationUIError(err error) *tofu.UIError {
 				Code:    appErr.Type(),
 				Message: "The requested plan is not ready.",
 			}
+		case TypeInvalidLockID:
+			return &tofu.UIError{
+				Code:    appErr.Type(),
+				Message: appErr.Message(),
+			}
 		}
 	}
 
