@@ -79,7 +79,7 @@ func workerCmd(opts *workerCmdOpts, temporalOpts *temporal.TemporalOpts) func(cm
 				Msg:   "Error starting the backend server",
 			}
 		}
-		log.Debug().Str("address", backend.Address).Msg("State backend HTTP server running")
+		log.Info().Str("address", backend.Address).Msg("State backend HTTP server running")
 
 		defer func() {
 			log.Debug().Msg("Closing state backend")
