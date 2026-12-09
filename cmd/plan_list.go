@@ -73,7 +73,7 @@ func newPlanListCmd(temporalOpts *temporal.TemporalOpts) *cobra.Command {
 				}
 			}
 
-			c, err := tmprl.NewConnection(temporalOpts)
+			c, err := tmprl.NewConnection(cmd, temporalOpts)
 			if err != nil {
 				return err
 			}

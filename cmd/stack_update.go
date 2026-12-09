@@ -27,6 +27,7 @@ import (
 
 	gh "github.com/mrsimonemms/golang-helpers"
 	"github.com/rs/zerolog/log"
+	"github.com/spf13/cobra"
 	tmprl "github.com/tofee-iac/tofee/pkg/temporal"
 	"github.com/tofee-iac/tofee/pkg/tofu"
 	"github.com/tofee-iac/tofee/pkg/workflows"
@@ -40,13 +41,13 @@ import (
 // stack workflow (starting it if necessary) and waits for the Update result.
 // The client is closed before returning.
 func updateStackWorkflow[R any](
-	ctx context.Context,
+	cmd *cobra.Command,
 	temporalOpts *temporal.TemporalOpts,
 	workspaceName, updateName string,
 	input any,
 	onEvent func(tofu.StreamEvent) error,
 ) (*R, error) {
-	c, err := tmprl.NewConnection(temporalOpts)
+	c, err := tmprl.NewConnection(cmd, temporalOpts)
 	if err != nil {
 		return nil, err
 	}
@@ -64,7 +65,7 @@ func updateStackWorkflow[R any](
 		nil,
 	)
 
-	handler, err := c.UpdateWithStartWorkflow(ctx, client.UpdateWithStartWorkflowOptions{
+	handler, err := c.UpdateWithStartWorkflow(cmd.Context(), client.UpdateWithStartWorkflowOptions{
 		StartWorkflowOperation: startWorkflowOp,
 		UpdateOptions:          updateOptions,
 	})
@@ -76,7 +77,7 @@ func updateStackWorkflow[R any](
 	}
 
 	stopStreaming := subscribeStackOutput(
-		ctx,
+		cmd.Context(),
 		c,
 		workflows.GetWorkflowIDFromWorkspaceName(workspaceName),
 		handler.UpdateID(),
@@ -85,7 +86,7 @@ func updateStackWorkflow[R any](
 	defer stopStreaming()
 
 	var result *R
-	if err := handler.Get(ctx, &result); err != nil {
+	if err := handler.Get(cmd.Context(), &result); err != nil {
 		return nil, gh.FatalError{
 			Cause: err,
 			Msg:   "Unable to get update result",

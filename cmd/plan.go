@@ -37,7 +37,7 @@ func createPlan(
 	input *workflows.PlanInput,
 ) (*workflows.PlanResult, error) {
 	result, err := updateStackWorkflow[workflows.PlanResult](
-		cmd.Context(),
+		cmd,
 		temporalOpts,
 		workspaceName,
 		workflows.StackWorkflowPlanUpdate,

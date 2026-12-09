@@ -58,7 +58,7 @@ func workerCmd(opts *workerCmdOpts, temporalOpts *temporal.TemporalOpts) func(cm
 			}
 		}()
 
-		c, err := tmprl.NewConnection(temporalOpts, temporal.WithMetrics(metrics))
+		c, err := tmprl.NewConnection(cmd, temporalOpts, temporal.WithMetrics(metrics))
 		if err != nil {
 			return err
 		}

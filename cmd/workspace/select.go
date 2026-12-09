@@ -45,7 +45,7 @@ func newSelectCmd(temporalOpts *temporal.TemporalOpts) *cobra.Command {
 			}
 			workspaceID := workflows.GetWorkflowIDFromWorkspaceName(workspaceName)
 
-			c, err := tmprl.NewConnection(temporalOpts)
+			c, err := tmprl.NewConnection(cmd, temporalOpts)
 			if err != nil {
 				return err
 			}

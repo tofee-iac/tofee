@@ -19,17 +19,75 @@ package temporal
 import (
 	gh "github.com/mrsimonemms/golang-helpers"
 	"github.com/rs/zerolog/log"
+	"github.com/spf13/cobra"
 	"github.com/tofee-iac/tofee/pkg/tofee"
 	temporal "github.com/zigflow/helpers"
+	"github.com/zigflow/zigflow/pkg/codec"
 	"go.temporal.io/sdk/client"
 )
 
+const (
+	KeyCodecEndpoint        = "codec-endpoint"
+	KeyCodecHeaders         = "codec-headers"
+	KeyConvertData          = "convert-data"
+	KeyConverterFailureData = "convert-failure-data"
+	KeyConverterKeyPath     = "converter-key-path"
+)
+
+func parseDataConverter(cmd *cobra.Command) ([]temporal.Option, error) {
+	convertEndpoint, err := cmd.Flags().GetString(KeyCodecEndpoint)
+	if err != nil {
+		return nil, err
+	}
+	codecHeaders, err := cmd.Flags().GetStringToString(KeyCodecHeaders)
+	if err != nil {
+		return nil, err
+	}
+	convertData, err := cmd.Flags().GetString(KeyConvertData)
+	if err != nil {
+		return nil, err
+	}
+	converterFailureData, err := cmd.Flags().GetBool(KeyConverterFailureData)
+	if err != nil {
+		return nil, err
+	}
+	converterKeyPath, err := cmd.Flags().GetString(KeyConverterKeyPath)
+	if err != nil {
+		return nil, err
+	}
+
+	codecType, err := codec.ParseCodecType(convertData)
+	if err != nil {
+		return nil, err
+	}
+	dataConverter, err := codec.NewDataConverter(codecType, convertEndpoint, converterKeyPath, codecHeaders)
+	if err != nil {
+		return nil, err
+	}
+
+	return []temporal.Option{
+		temporal.WithDataConverter(dataConverter),
+		func(o *client.Options) error {
+			if converterFailureData {
+				return temporal.WithFailureConverter(dataConverter)(o)
+			}
+			return nil
+		},
+	}, nil
+}
+
 // NewConnection creates a new Temporal client connection common to all Tofee commands
-func NewConnection(temporalOpts *temporal.TemporalOpts, opts ...temporal.Option) (client.Client, error) {
+func NewConnection(cmd *cobra.Command, temporalOpts *temporal.TemporalOpts, opts ...temporal.Option) (client.Client, error) {
+	dataConverter, err := parseDataConverter(cmd)
+	if err != nil {
+		return nil, err
+	}
+
 	options := append(
 		temporal.ParseCobraOpts(temporalOpts),
 		temporal.WithZerolog(&log.Logger),
 	)
+	options = append(options, dataConverter...)
 
 	// Add any additional options passed in - this should be used sparingly
 	options = append(options, opts...)

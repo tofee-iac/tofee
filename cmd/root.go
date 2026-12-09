@@ -29,10 +29,12 @@ import (
 	"github.com/spf13/cobra"
 	"github.com/spf13/viper"
 	"github.com/tofee-iac/tofee/cmd/workspace"
+	tmprl "github.com/tofee-iac/tofee/pkg/temporal"
 	"github.com/tofee-iac/tofee/pkg/tofee"
 	"github.com/tofee-iac/tofee/pkg/tofu"
 	"github.com/tofee-iac/tofee/pkg/workflows"
 	temporal "github.com/zigflow/helpers"
+	"github.com/zigflow/zigflow/pkg/codec"
 	"gopkg.in/natefinch/lumberjack.v2"
 )
 
@@ -42,6 +44,18 @@ type commonOpts struct {
 	workflows.CommonInput
 
 	Output string
+}
+
+type rootOpts struct {
+	CodecEndpoint      string
+	CodecHeaders       map[string]string
+	ConvertData        string
+	ConvertFailureData bool
+	ConvertKeyPath     string
+	DataDir            string
+	LogLevel           string
+
+	temporalOpts *temporal.TemporalOpts
 }
 
 func (c *commonOpts) addFlags(cmd *cobra.Command) {
@@ -162,6 +176,48 @@ func (c *commonOpts) workflowInput() workflows.CommonInput {
 	return c.CommonInput
 }
 
+func addRootFlags(rootCmd *cobra.Command, opts *rootOpts) {
+	rootCmd.PersistentFlags().StringVar(
+		&opts.CodecEndpoint, tmprl.KeyCodecEndpoint,
+		viper.GetString("codec_endpoint"), "Remote codec server endpoint",
+	)
+
+	rootCmd.PersistentFlags().StringToStringVar(
+		&opts.CodecHeaders, tmprl.KeyCodecHeaders,
+		viper.GetStringMapString("codec_headers"), "Remote codec server headers",
+	)
+	gh.HideCommandOutput(rootCmd, tmprl.KeyCodecHeaders)
+
+	rootCmd.PersistentFlags().StringVar(
+		&opts.ConvertData, tmprl.KeyConvertData,
+		viper.GetString("convert_data"), fmt.Sprintf("Data conversion mode: %q, %q, or %q", codec.CodecNone, codec.CodecAES, codec.CodecRemote),
+	)
+
+	viper.SetDefault("convert_failure_data", true)
+	rootCmd.PersistentFlags().BoolVar(
+		&opts.ConvertFailureData, tmprl.KeyConverterFailureData,
+		viper.GetBool("convert_failure_data"), "Convert failure payloads as well as workflow data (disable for readable UI errors)",
+	)
+
+	viper.SetDefault("converter_key_path", "keys.yaml")
+	rootCmd.PersistentFlags().StringVar(
+		&opts.ConvertKeyPath, tmprl.KeyConverterKeyPath,
+		viper.GetString("converter_key_path"), "Path to conversion keys to encrypt Temporal data with AES",
+	)
+
+	viper.SetDefault("log_level", zerolog.InfoLevel.String())
+	rootCmd.PersistentFlags().StringVarP(
+		&opts.LogLevel, "log-level", "l",
+		viper.GetString("log_level"), "Set log level",
+	)
+
+	viper.SetDefault("tf_data_dir", ".tofee")
+	rootCmd.PersistentFlags().StringVar(
+		&opts.DataDir, "data-dir",
+		viper.GetString("tf_data_dir"), "Directory for local Tofee data",
+	)
+}
+
 func checkFilePathValid(filePath string) (*string, error) {
 	if filePath == "" {
 		return nil, gh.FatalError{
@@ -195,11 +251,7 @@ func getWorkspaceName() (string, error) {
 func newRootCmd() (cmd *cobra.Command, closeLogger func() error) {
 	viper.AutomaticEnv()
 
-	var opts struct {
-		DataDir      string
-		LogLevel     string
-		temporalOpts *temporal.TemporalOpts
-	}
+	var opts rootOpts
 
 	var workerCommand *cobra.Command
 
@@ -242,6 +294,10 @@ func newRootCmd() (cmd *cobra.Command, closeLogger func() error) {
 			}
 			zerolog.SetGlobalLevel(level)
 
+			if _, err := codec.ParseCodecType(opts.ConvertData); err != nil {
+				return err
+			}
+
 			if err := tofee.SetTofeePath(opts.DataDir); err != nil {
 				return gh.FatalError{
 					Cause: err,
@@ -260,31 +316,21 @@ func newRootCmd() (cmd *cobra.Command, closeLogger func() error) {
 		},
 	}
 
-	viper.SetDefault("tf_data_dir", ".tofee")
-	rootCmd.PersistentFlags().StringVar(
-		&opts.DataDir, "data-dir",
-		viper.GetString("tf_data_dir"), "Directory for local Tofee data",
-	)
+	addRootFlags(rootCmd, &opts)
 
-	viper.SetDefault("log_level", zerolog.InfoLevel.String())
-	rootCmd.PersistentFlags().StringVarP(
-		&opts.LogLevel, "log-level", "l",
-		viper.GetString("log_level"), "Set log level",
-	)
-
-	temporalOpts := temporal.NewCobraOpts(rootCmd, &temporal.TemporalOpts{}, &temporal.CobraOpts{
+	opts.temporalOpts = temporal.NewCobraOpts(rootCmd, &temporal.TemporalOpts{}, &temporal.CobraOpts{
 		Persistent: true,
 	})
 
-	workerCommand = newWorkerCmd(temporalOpts)
+	workerCommand = newWorkerCmd(opts.temporalOpts)
 
 	rootCmd.AddCommand(
-		newApplyCmd(temporalOpts),
-		newDestroyCmd(temporalOpts),
-		newPlanCmd(temporalOpts),
+		newApplyCmd(opts.temporalOpts),
+		newDestroyCmd(opts.temporalOpts),
+		newPlanCmd(opts.temporalOpts),
 		workerCommand,
 		newVersionCmd(),
-		workspace.New(temporalOpts),
+		workspace.New(opts.temporalOpts),
 	)
 
 	return rootCmd, func() error {

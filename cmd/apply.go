@@ -71,7 +71,7 @@ func applyCmd(opts *applyCmdOpts, temporalOpts *temporal.TemporalOpts) func(cmd 
 		}
 
 		result, err := updateStackWorkflow[workflows.ApplyResult](
-			cmd.Context(),
+			cmd,
 			temporalOpts,
 			workspaceName,
 			workflows.StackWorkflowApplyUpdate,

@@ -20,6 +20,8 @@
     "bootstrap": "ln -s $PWD/.cobra.yaml $HOME/.cobra.yaml && if [ ! -f \"go.mod\" ]; then go mod init \"github.com/tofee-iac/tofee\"; fi && if [ ! -f \"main.go\" ]; then cobra-cli init && go mod tidy; fi"
   },
   "containerEnv": {
+    "CONVERTER_KEY_PATH": "/workspaces/tofee/keys.example.yaml",
+    "CONVERT_FAILURE_DATA": "false",
     "GIT_REPO": "github.com/tofee-iac/tofee"
   },
   "forwardPorts": [
