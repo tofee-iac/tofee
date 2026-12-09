@@ -90,6 +90,10 @@ func newPlanCmd(temporalOpts *temporal.TemporalOpts) *cobra.Command {
 		RunE:    planCmd(&opts, temporalOpts),
 	}
 
+	cmd.AddCommand(
+		newPlanListCmd(temporalOpts),
+	)
+
 	opts.addFlags(cmd)
 
 	cmd.Flags().BoolVar(
