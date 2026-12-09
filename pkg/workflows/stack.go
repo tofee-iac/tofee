@@ -652,18 +652,24 @@ func stackWorkflowPlanUpdateHandler(ctx workflow.Context, state *stackState, inp
 		mode = "destroy"
 	}
 
+	workflowID := workflow.GetInfo(ctx).WorkflowExecution.ID
+	workspaceName, err := GetWorkspaceNameFromWorkflowID(workflowID)
+	if err != nil {
+		return nil, err
+	}
+
 	childCtx := workflow.WithChildOptions(ctx, workflow.ChildWorkflowOptions{
 		WorkflowID:            fmt.Sprintf("plan:%s", planID),
 		TaskQueue:             TaskQueue,
 		ParentClosePolicy:     enumspb.PARENT_CLOSE_POLICY_ABANDON,
-		TypedSearchAttributes: tofee.PlanSearchAttributes(mode, revisionID.String()),
+		TypedSearchAttributes: tofee.PlanSearchAttributes(mode, revisionID.String(), workspaceName),
 	})
 
 	child := workflow.ExecuteChildWorkflow(
 		childCtx,
 		PlanWorkflow,
 		&PlanState{
-			WorkspaceName: workflow.GetInfo(ctx).WorkflowExecution.ID,
+			WorkspaceName: workflowID, // Pass the whole ID so we can refer to this workflow
 			RevisionID:    revisionID,
 			Destroy:       input.Destroy,
 			FilePath:      input.FilePath,

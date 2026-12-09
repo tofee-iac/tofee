@@ -51,17 +51,19 @@ const (
 )
 
 const (
-	SA_HAS_RESOURCES AttributeName = "TofeeHasResources" // Records resources are present
-	SA_PHASE         AttributeName = "TofeePhase"        // The phase we're in
-	SA_PLAN_MODE     AttributeName = "TofeePlanMode"     // The plan mode
-	SA_REVISION_ID   AttributeName = "TofeeRevisionID"   // The current revision ID
+	SA_HAS_RESOURCES  AttributeName = "TofeeHasResources"  // Records resources are present
+	SA_PHASE          AttributeName = "TofeePhase"         // The phase we're in
+	SA_PLAN_MODE      AttributeName = "TofeePlanMode"      // The plan mode
+	SA_PLAN_WORKSPACE AttributeName = "TofeePlanWorkspace" // The plan's workspace name
+	SA_REVISION_ID    AttributeName = "TofeeRevisionID"    // The current revision ID
 )
 
 var searchAttributes saMap = saMap{
-	SA_HAS_RESOURCES: enums.INDEXED_VALUE_TYPE_BOOL,
-	SA_PHASE:         enums.INDEXED_VALUE_TYPE_KEYWORD,
-	SA_PLAN_MODE:     enums.INDEXED_VALUE_TYPE_KEYWORD,
-	SA_REVISION_ID:   enums.INDEXED_VALUE_TYPE_KEYWORD,
+	SA_HAS_RESOURCES:  enums.INDEXED_VALUE_TYPE_BOOL,
+	SA_PHASE:          enums.INDEXED_VALUE_TYPE_KEYWORD,
+	SA_PLAN_MODE:      enums.INDEXED_VALUE_TYPE_KEYWORD,
+	SA_PLAN_WORKSPACE: enums.INDEXED_VALUE_TYPE_KEYWORD,
+	SA_REVISION_ID:    enums.INDEXED_VALUE_TYPE_KEYWORD,
 }
 
 func EnsureSearchAttributes(ctx context.Context, c client.Client, namespace string) error {
@@ -78,7 +80,7 @@ func EnsureSearchAttributes(ctx context.Context, c client.Client, namespace stri
 	return err
 }
 
-func PlanSearchAttributes(planMode, revisionID string) temporal.SearchAttributes {
+func PlanSearchAttributes(planMode, revisionID, workspaceName string) temporal.SearchAttributes {
 	return temporal.NewSearchAttributes(
 		temporal.NewSearchAttributeKeyKeyword(SA_PLAN_MODE.String()).
 			ValueSet(planMode),
@@ -86,6 +88,8 @@ func PlanSearchAttributes(planMode, revisionID string) temporal.SearchAttributes
 			ValueSet(revisionID),
 		temporal.NewSearchAttributeKeyKeyword(SA_PHASE.String()).
 			ValueSet(PhasePlanning.String()),
+		temporal.NewSearchAttributeKeyKeyword(SA_PLAN_WORKSPACE.String()).
+			ValueSet(workspaceName),
 	)
 }
 
