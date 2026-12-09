@@ -27,6 +27,7 @@ import (
 	"time"
 
 	"github.com/rs/zerolog/log"
+	"github.com/tofee-iac/tofee/pkg/tofee"
 	"github.com/tofee-iac/tofee/pkg/workflows"
 	"go.temporal.io/api/enums/v1"
 	"go.temporal.io/api/serviceerror"
@@ -110,11 +111,12 @@ func (s *StateBackend) Shutdown(ctx context.Context) error {
 
 func (s *StateBackend) deleteState(w http.ResponseWriter, r *http.Request) {
 	workspace := r.PathValue("workspace")
+	workflowID := tofee.GetWorkflowIDFromWorkspaceName(workspace)
 
 	handler, err := s.temporalClient.UpdateWorkflow(
 		r.Context(),
 		client.UpdateWorkflowOptions{
-			WorkflowID:   workspace,
+			WorkflowID:   workflowID,
 			UpdateName:   workflows.StackWorkflowDeleteStateUpdate,
 			WaitForStage: client.WorkflowUpdateStageAccepted,
 		},
@@ -156,6 +158,7 @@ func (s *StateBackend) deleteState(w http.ResponseWriter, r *http.Request) {
 
 func (s *StateBackend) lockState(w http.ResponseWriter, r *http.Request) {
 	workspace := r.PathValue("workspace")
+	workflowID := tofee.GetWorkflowIDFromWorkspaceName(workspace)
 
 	defer func() {
 		if err := r.Body.Close(); err != nil {
@@ -194,7 +197,7 @@ func (s *StateBackend) lockState(w http.ResponseWriter, r *http.Request) {
 	handler, err := s.temporalClient.UpdateWorkflow(
 		r.Context(),
 		client.UpdateWorkflowOptions{
-			WorkflowID:   workspace,
+			WorkflowID:   workflowID,
 			UpdateName:   workflows.StackWorkflowLockStateUpdate,
 			WaitForStage: client.WorkflowUpdateStageCompleted,
 			Args:         []any{request},
@@ -253,9 +256,10 @@ func (s *StateBackend) lockState(w http.ResponseWriter, r *http.Request) {
 
 func (s *StateBackend) readState(w http.ResponseWriter, r *http.Request) {
 	workspace := r.PathValue("workspace")
+	workflowID := tofee.GetWorkflowIDFromWorkspaceName(workspace)
 
 	response, err := s.temporalClient.QueryWorkflowWithOptions(r.Context(), &client.QueryWorkflowWithOptionsRequest{
-		WorkflowID:           workspace,
+		WorkflowID:           workflowID,
 		QueryType:            workflows.StackWorkflowReadStateQuery,
 		QueryRejectCondition: enums.QUERY_REJECT_CONDITION_NOT_OPEN,
 	})
@@ -318,6 +322,7 @@ func (s *StateBackend) readState(w http.ResponseWriter, r *http.Request) {
 
 func (s *StateBackend) unlockState(w http.ResponseWriter, r *http.Request) {
 	workspace := r.PathValue("workspace")
+	workflowID := tofee.GetWorkflowIDFromWorkspaceName(workspace)
 
 	defer func() {
 		if err := r.Body.Close(); err != nil {
@@ -356,7 +361,7 @@ func (s *StateBackend) unlockState(w http.ResponseWriter, r *http.Request) {
 	handler, err := s.temporalClient.UpdateWorkflow(
 		r.Context(),
 		client.UpdateWorkflowOptions{
-			WorkflowID:   workspace,
+			WorkflowID:   workflowID,
 			UpdateName:   workflows.StackWorkflowUnlockStateUpdate,
 			WaitForStage: client.WorkflowUpdateStageCompleted,
 			Args:         []any{request},
@@ -402,6 +407,7 @@ func (s *StateBackend) unlockState(w http.ResponseWriter, r *http.Request) {
 
 func (s *StateBackend) writeState(w http.ResponseWriter, r *http.Request) {
 	workspace := r.PathValue("workspace")
+	workflowID := tofee.GetWorkflowIDFromWorkspaceName(workspace)
 	lockID := r.URL.Query().Get("ID")
 
 	defer func() {
@@ -431,7 +437,7 @@ func (s *StateBackend) writeState(w http.ResponseWriter, r *http.Request) {
 	handler, err := s.temporalClient.UpdateWorkflow(
 		r.Context(),
 		client.UpdateWorkflowOptions{
-			WorkflowID:   workspace,
+			WorkflowID:   workflowID,
 			UpdateName:   workflows.StackWorkflowWriteStateUpdate,
 			WaitForStage: client.WorkflowUpdateStageAccepted,
 			Args:         []any{state, lockID},

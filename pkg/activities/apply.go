@@ -28,12 +28,12 @@ import (
 )
 
 type ApplyInput struct {
-	Destroy       bool   `json:"destroy,omitempty"`
-	Dir           string `json:"directory"`
-	OperationID   string `json:"operationId"`
-	PlanFile      string `json:"planFile"`
-	Plan          []byte `json:"plan,omitempty"`
-	WorkspaceName string `json:"workspaceName"`
+	Destroy     bool   `json:"destroy,omitempty"`
+	Dir         string `json:"directory"`
+	OperationID string `json:"operationId"`
+	PlanFile    string `json:"planFile"`
+	Plan        []byte `json:"plan,omitempty"`
+	WorkflowID  string `json:"workflowId"`
 }
 
 func (a *Activities) Apply(ctx context.Context, input *ApplyInput) (tofu.UIEvents, error) {
@@ -43,15 +43,20 @@ func (a *Activities) Apply(ctx context.Context, input *ApplyInput) (tofu.UIEvent
 	stopHeartbeat := a.startHeartbeat(ctx)
 	defer stopHeartbeat()
 
+	workspaceName, err := tofee.GetWorkspaceNameFromWorkflowID(input.WorkflowID)
+	if err != nil {
+		return nil, err
+	}
+
 	operation := tofu.OperationApply
 	if input.Destroy {
 		operation = tofu.OperationDestroy
 	}
 
-	output := newCommandOutput(ctx, input.WorkspaceName, input.OperationID, operation)
+	output := newCommandOutput(ctx, input.WorkflowID, input.OperationID, operation)
 	defer output.Flush()
 
-	if err := a.unlock(ctx, input.WorkspaceName, input.Dir, output); err != nil {
+	if err := a.unlock(ctx, input.WorkflowID, input.Dir, output); err != nil {
 		return nil, err
 	}
 
@@ -66,7 +71,7 @@ func (a *Activities) Apply(ctx context.Context, input *ApplyInput) (tofu.UIEvent
 
 	events, err := a.tf.Apply(
 		ctx,
-		input.WorkspaceName,
+		workspaceName,
 		input.Dir,
 		planFile,
 		input.Destroy,

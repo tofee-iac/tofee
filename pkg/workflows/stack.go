@@ -21,7 +21,6 @@ import (
 	"errors"
 	"fmt"
 	"slices"
-	"strings"
 	"time"
 	"uuid"
 
@@ -83,18 +82,12 @@ type ApplyResult struct {
 	Events tofu.UIEvents `json:"events"`
 }
 
-const workspacePrefix = "workspace:"
-
 func GetWorkspaceNameFromWorkflowID(workflowID string) (string, error) {
-	if !strings.HasPrefix(workflowID, workspacePrefix) {
-		return "", fmt.Errorf("invalid workflow ID: %s", workflowID)
-	}
-
-	return strings.TrimPrefix(workflowID, workspacePrefix), nil
+	return tofee.GetWorkspaceNameFromWorkflowID(workflowID)
 }
 
 func GetWorkflowIDFromWorkspaceName(workspaceName string) string {
-	return fmt.Sprintf("%s%s", workspacePrefix, workspaceName)
+	return tofee.GetWorkflowIDFromWorkspaceName(workspaceName)
 }
 
 func StackStartWorkflowOptions(workspaceName string) client.StartWorkflowOptions {
@@ -110,7 +103,7 @@ func StackStartWorkflowOptions(workspaceName string) client.StartWorkflowOptions
 func StackWorkflow(ctx workflow.Context, state *stackState) error {
 	info := workflow.GetInfo(ctx)
 
-	workspaceName := info.WorkflowExecution.ID
+	workflowID := info.WorkflowExecution.ID
 	runID := info.WorkflowExecution.RunID
 
 	if state == nil {
@@ -130,7 +123,7 @@ func StackWorkflow(ctx workflow.Context, state *stackState) error {
 	}
 
 	logger := workflow.GetLogger(ctx)
-	logger.Info("Creating new workspace", "workspace", workspaceName, "runId", runID, "revisionId", state.RevisionID)
+	logger.Info("Creating new workspace", "workspace", workflowID, "runId", runID, "revisionId", state.RevisionID)
 
 	syncStackWorkflowSearchAttributes(ctx, state)
 
@@ -139,7 +132,7 @@ func StackWorkflow(ctx workflow.Context, state *stackState) error {
 		return err
 	}
 
-	logger.Info("Workspace running and awaiting commands", "workspace", workspaceName)
+	logger.Info("Workspace running and awaiting commands", "workspace", workflowID)
 	if err := workflow.Await(ctx, func() bool {
 		return (state.ContinueAsNewRequested || state.DeleteRequested) &&
 			workflow.AllHandlersFinished(ctx)
@@ -149,11 +142,11 @@ func StackWorkflow(ctx workflow.Context, state *stackState) error {
 
 	if state.DeleteRequested {
 		// Delete the workspace - this leaves resources running unless an explicit "delete" update received
-		logger.Info("Deleting workspace", "workspace", workspaceName, "runId", runID)
+		logger.Info("Deleting workspace", "workspace", workflowID, "runId", runID)
 		return nil
 	}
 
-	logger.Info("Continuing as new", "workspace", workspaceName, "runId", runID)
+	logger.Info("Continuing as new", "workspace", workflowID, "runId", runID)
 	state.ContinueAsNewRequested = false
 
 	return stream.NewContinueAsNewError(
@@ -256,10 +249,10 @@ func registerStackWorkflowOperationListeners(ctx workflow.Context, state *stackS
 	info := workflow.GetInfo(ctx)
 	logger := workflow.GetLogger(ctx)
 
-	workspaceName := info.WorkflowExecution.ID
+	workflowID := info.WorkflowExecution.ID
 	runID := info.WorkflowExecution.RunID
 
-	logger.Debug("Registering plan listener", "workspace", workspaceName, "runId", runID)
+	logger.Debug("Registering plan listener", "workspace", workflowID, "runId", runID)
 	if err := workflow.SetUpdateHandlerWithOptions(
 		ctx,
 		StackWorkflowPlanUpdate,
@@ -277,7 +270,7 @@ func registerStackWorkflowOperationListeners(ctx workflow.Context, state *stackS
 		return fmt.Errorf("error registering plan handler: %w", err)
 	}
 
-	logger.Debug("Registering apply listener", "workspace", workspaceName, "runId", runID)
+	logger.Debug("Registering apply listener", "workspace", workflowID, "runId", runID)
 	if err := workflow.SetUpdateHandlerWithOptions(
 		ctx,
 		StackWorkflowApplyUpdate,
@@ -300,7 +293,7 @@ func registerStackWorkflowOperationListeners(ctx workflow.Context, state *stackS
 		return fmt.Errorf("error registering apply handler: %w", err)
 	}
 
-	logger.Debug("Registering delete listener", "workspace", workspaceName, "runId", runID)
+	logger.Debug("Registering delete listener", "workspace", workflowID, "runId", runID)
 	if err := workflow.SetUpdateHandlerWithOptions(
 		ctx,
 		StackWorkflowDeleteUpdate,
@@ -331,10 +324,10 @@ func registerStackWorkflowStateListeners(ctx workflow.Context, state *stackState
 	info := workflow.GetInfo(ctx)
 	logger := workflow.GetLogger(ctx)
 
-	workspaceName := info.WorkflowExecution.ID
+	workflowID := info.WorkflowExecution.ID
 	runID := info.WorkflowExecution.RunID
 
-	logger.Debug("Registering lock ID listener", "workspace", workspaceName, "runId", runID)
+	logger.Debug("Registering lock ID listener", "workspace", workflowID, "runId", runID)
 	if err := workflow.SetQueryHandler(
 		ctx,
 		StackWorkflowGetLockIDQuery,
@@ -345,7 +338,7 @@ func registerStackWorkflowStateListeners(ctx workflow.Context, state *stackState
 		return fmt.Errorf("error registering lock ID handler: %w", err)
 	}
 
-	logger.Debug("Registering delete state listener", "workspace", workspaceName, "runId", runID)
+	logger.Debug("Registering delete state listener", "workspace", workflowID, "runId", runID)
 	if err := workflow.SetUpdateHandler(
 		ctx,
 		StackWorkflowDeleteStateUpdate,
@@ -356,7 +349,7 @@ func registerStackWorkflowStateListeners(ctx workflow.Context, state *stackState
 		return fmt.Errorf("error registering delete state handler: %w", err)
 	}
 
-	logger.Debug("Registering lock state listener", "workspace", workspaceName, "runId", runID)
+	logger.Debug("Registering lock state listener", "workspace", workflowID, "runId", runID)
 	if err := workflow.SetUpdateHandlerWithOptions(
 		ctx,
 		StackWorkflowLockStateUpdate,
@@ -375,7 +368,7 @@ func registerStackWorkflowStateListeners(ctx workflow.Context, state *stackState
 		return fmt.Errorf("error registering lock state handler: %w", err)
 	}
 
-	logger.Debug("Registering read state listener", "workspace", workspaceName, "runId", runID)
+	logger.Debug("Registering read state listener", "workspace", workflowID, "runId", runID)
 	if err := workflow.SetQueryHandler(
 		ctx,
 		StackWorkflowReadStateQuery,
@@ -386,7 +379,7 @@ func registerStackWorkflowStateListeners(ctx workflow.Context, state *stackState
 		return fmt.Errorf("error registering read state handler: %w", err)
 	}
 
-	logger.Debug("Registering unlock state listener", "workspace", workspaceName, "runId", runID)
+	logger.Debug("Registering unlock state listener", "workspace", workflowID, "runId", runID)
 	if err := workflow.SetUpdateHandlerWithOptions(
 		ctx,
 		StackWorkflowUnlockStateUpdate,
@@ -405,7 +398,7 @@ func registerStackWorkflowStateListeners(ctx workflow.Context, state *stackState
 		return fmt.Errorf("error registering unlock state handler: %w", err)
 	}
 
-	logger.Debug("Registering write state listener", "workspace", workspaceName, "runId", runID)
+	logger.Debug("Registering write state listener", "workspace", workflowID, "runId", runID)
 	if err := workflow.SetUpdateHandlerWithOptions(
 		ctx,
 		StackWorkflowWriteStateUpdate,
@@ -423,7 +416,7 @@ func registerStackWorkflowStateListeners(ctx workflow.Context, state *stackState
 func stackWorkflowApplyUpdateHandler(ctx workflow.Context, state *stackState, input *ApplyInput) (result *ApplyResult, retErr error) {
 	logger := workflow.GetLogger(ctx)
 
-	workspaceName := workflow.GetInfo(ctx).WorkflowExecution.ID
+	workflowID := workflow.GetInfo(ctx).WorkflowExecution.ID
 	operationID := workflow.GetCurrentUpdateInfo(ctx).ID
 
 	if err := checkChangeCanBeMade(ctx, state); err != nil {
@@ -484,9 +477,9 @@ func stackWorkflowApplyUpdateHandler(ctx workflow.Context, state *stackState, in
 
 	logger.Info("Running init activity")
 	if err := workflow.ExecuteActivity(ctx, a.Init, activities.InitInput{
-		Dir:           cloneResult.Dir,
-		OperationID:   operationID,
-		WorkspaceName: workspaceName,
+		Dir:         cloneResult.Dir,
+		OperationID: operationID,
+		WorkflowID:  workflowID,
 	}).Get(ctx, nil); err != nil {
 		logger.Error("Error executing init activity", "error", err)
 		return nil, err
@@ -494,10 +487,10 @@ func stackWorkflowApplyUpdateHandler(ctx workflow.Context, state *stackState, in
 
 	logger.Info("Running apply activity")
 	applyInput := activities.ApplyInput{
-		Destroy:       input.Destroy,
-		Dir:           cloneResult.Dir,
-		OperationID:   operationID,
-		WorkspaceName: workspaceName,
+		Destroy:     input.Destroy,
+		Dir:         cloneResult.Dir,
+		OperationID: operationID,
+		WorkflowID:  workflowID,
 	}
 
 	if savedPlan != nil {
@@ -534,7 +527,7 @@ func getStackWorkflowApplyPlan(ctx workflow.Context, state *stackState, planID s
 		return nil, fmt.Errorf("error getting saved plan: %w", err)
 	}
 
-	if savedPlan.WorkspaceName != workflow.GetInfo(ctx).WorkflowExecution.ID {
+	if savedPlan.WorkflowID != workflow.GetInfo(ctx).WorkflowExecution.ID {
 		return nil, fmt.Errorf("plan belongs to another workspace")
 	}
 	if savedPlan.RevisionID == nil || state.RevisionID == nil || savedPlan.RevisionID.Compare(*state.RevisionID) != 0 {
@@ -669,13 +662,13 @@ func stackWorkflowPlanUpdateHandler(ctx workflow.Context, state *stackState, inp
 		childCtx,
 		PlanWorkflow,
 		&PlanState{
-			WorkspaceName: workflowID, // Pass the whole ID so we can refer to this workflow
-			RevisionID:    revisionID,
-			Destroy:       input.Destroy,
-			FilePath:      input.FilePath,
-			OperationID:   workflow.GetCurrentUpdateInfo(ctx).ID,
-			RetryPolicy:   input.RetryPolicy(),
-			Timeout:       input.Timeout,
+			WorkflowID:  workflowID,
+			RevisionID:  revisionID,
+			Destroy:     input.Destroy,
+			FilePath:    input.FilePath,
+			OperationID: workflow.GetCurrentUpdateInfo(ctx).ID,
+			RetryPolicy: input.RetryPolicy(),
+			Timeout:     input.Timeout,
 		},
 	)
 

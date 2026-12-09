@@ -26,9 +26,9 @@ import (
 )
 
 type InitInput struct {
-	Dir           string `json:"directory"`
-	OperationID   string `json:"operationId"`
-	WorkspaceName string `json:"workspaceName"`
+	Dir         string `json:"directory"`
+	OperationID string `json:"operationId"`
+	WorkflowID  string `json:"workflowId"`
 }
 
 func (a *Activities) Init(ctx context.Context, input *InitInput) error {
@@ -38,10 +38,15 @@ func (a *Activities) Init(ctx context.Context, input *InitInput) error {
 	stopHeartbeat := a.startHeartbeat(ctx)
 	defer stopHeartbeat()
 
-	output := newCommandOutput(ctx, input.WorkspaceName, input.OperationID, tofu.OperationInit)
+	workspaceName, err := tofee.GetWorkspaceNameFromWorkflowID(input.WorkflowID)
+	if err != nil {
+		return err
+	}
+
+	output := newCommandOutput(ctx, input.WorkflowID, input.OperationID, tofu.OperationInit)
 	defer output.Flush()
 
-	if err := a.tf.Init(ctx, input.WorkspaceName, input.Dir, output.Stdout, output.Stderr); err != nil {
+	if err := a.tf.Init(ctx, workspaceName, input.Dir, output.Stdout, output.Stderr); err != nil {
 		logger.Error("Error initialising workspace", "error", err)
 
 		message := output.stderrText.String()

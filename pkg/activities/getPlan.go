@@ -47,7 +47,7 @@ type GetPlanResult struct {
 	Plan           []byte     `json:"plan,omitempty"`
 	PlanFile       string     `json:"planFile,omitempty"`
 	RevisionID     *uuid.UUID `json:"revisionId"`
-	WorkspaceName  string     `json:"workspaceName"`
+	WorkflowID     string     `json:"workflowId"`
 }
 
 func (a *Activities) GetPlan(ctx context.Context, input *GetPlanInput) (*GetPlanResult, error) {

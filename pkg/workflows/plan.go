@@ -57,7 +57,7 @@ type PlanReady struct {
 
 func PlanWorkflow(ctx workflow.Context, state *PlanState) error {
 	logger := workflow.GetLogger(ctx)
-	logger.Info("Creating plan", "workspace", state.WorkspaceName, "revisionId", state.RevisionID)
+	logger.Info("Creating plan", "workspace", state.WorkflowID, "revisionId", state.RevisionID)
 
 	timeout := state.Timeout
 	if timeout == 0 {
@@ -110,7 +110,7 @@ func PlanWorkflow(ctx workflow.Context, state *PlanState) error {
 		return fmt.Errorf("set plan phase to closed: %w", err)
 	}
 
-	logger.Info("Plan closed", "workspace", state.WorkspaceName, "revisionId", state.RevisionID)
+	logger.Info("Plan closed", "workspace", state.WorkflowID, "revisionId", state.RevisionID)
 	return nil
 }
 
@@ -134,9 +134,9 @@ func generatePlanWorkflow(ctx workflow.Context, state *PlanState) error {
 		ctx,
 		a.Init,
 		activities.InitInput{
-			Dir:           cloneResult.Dir,
-			OperationID:   state.OperationID,
-			WorkspaceName: state.WorkspaceName,
+			Dir:         cloneResult.Dir,
+			OperationID: state.OperationID,
+			WorkflowID:  state.WorkflowID,
 		},
 	).Get(ctx, nil); err != nil {
 		return fmt.Errorf("error executing init activity: %w", err)
@@ -148,10 +148,10 @@ func generatePlanWorkflow(ctx workflow.Context, state *PlanState) error {
 		ctx,
 		a.Plan,
 		activities.PlanInput{
-			Destroy:       state.Destroy,
-			Dir:           cloneResult.Dir,
-			OperationID:   state.OperationID,
-			WorkspaceName: state.WorkspaceName,
+			Destroy:     state.Destroy,
+			Dir:         cloneResult.Dir,
+			OperationID: state.OperationID,
+			WorkflowID:  state.WorkflowID,
 		},
 	).Get(ctx, &planResult); err != nil {
 		return fmt.Errorf("error executing plan activity: %w", err)
@@ -173,7 +173,7 @@ func generatePlanWorkflow(ctx workflow.Context, state *PlanState) error {
 	logger.Info("Notifying plan readiness")
 	if err := workflow.SignalExternalWorkflow(
 		ctx,
-		state.WorkspaceName,
+		state.WorkflowID,
 		"",
 		planReadySignalName(planID),
 		PlanReady{

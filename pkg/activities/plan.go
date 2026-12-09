@@ -28,10 +28,10 @@ import (
 )
 
 type PlanInput struct {
-	Destroy       bool   `json:"destroy,omitempty"`
-	Dir           string `json:"directory"`
-	OperationID   string `json:"operationId"`
-	WorkspaceName string `json:"workspaceName"`
+	Destroy     bool   `json:"destroy,omitempty"`
+	Dir         string `json:"directory"`
+	OperationID string `json:"operationId"`
+	WorkflowID  string `json:"workflowId"`
 }
 
 type PlanResult struct {
@@ -47,10 +47,15 @@ func (a *Activities) Plan(ctx context.Context, input *PlanInput) (*PlanResult, e
 	stopHeartbeat := a.startHeartbeat(ctx)
 	defer stopHeartbeat()
 
-	output := newCommandOutput(ctx, input.WorkspaceName, input.OperationID, tofu.OperationPlan)
+	workspaceName, err := tofee.GetWorkspaceNameFromWorkflowID(input.WorkflowID)
+	if err != nil {
+		return nil, err
+	}
+
+	output := newCommandOutput(ctx, input.WorkflowID, input.OperationID, tofu.OperationPlan)
 	defer output.Flush()
 
-	if err := a.unlock(ctx, input.WorkspaceName, input.Dir, output); err != nil {
+	if err := a.unlock(ctx, input.WorkflowID, input.Dir, output); err != nil {
 		return nil, err
 	}
 
@@ -63,7 +68,7 @@ func (a *Activities) Plan(ctx context.Context, input *PlanInput) (*PlanResult, e
 
 	result, err := a.tf.Plan(
 		ctx,
-		input.WorkspaceName,
+		workspaceName,
 		input.Dir,
 		outDir,
 		input.Destroy,

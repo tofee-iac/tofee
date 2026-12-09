@@ -41,7 +41,7 @@ type Output struct {
 
 func (t *Tofu) Apply(
 	ctx context.Context,
-	workspace, workingDir, planFile string,
+	workspaceName, workingDir, planFile string,
 	destroy bool,
 	stdout, stderr io.Writer,
 ) (UIEvents, error) {
@@ -65,7 +65,7 @@ func (t *Tofu) Apply(
 		args = append(args, planFile)
 	}
 
-	output, runErr := t.tofuCmd(ctx, workspace, stdout, stderr, args...)
+	output, runErr := t.tofuCmd(ctx, workspaceName, stdout, stderr, args...)
 	if runErr != nil {
 		runErr = fmt.Errorf("error applying tofu: %w", runErr)
 	}
@@ -78,10 +78,10 @@ func (t *Tofu) Apply(
 	return events, errors.Join(runErr, decodeErr)
 }
 
-func (t *Tofu) Init(ctx context.Context, workspace, workingDir string, stdout, stderr io.Writer) error {
+func (t *Tofu) Init(ctx context.Context, workspaceName, workingDir string, stdout, stderr io.Writer) error {
 	_, err := t.tofuCmd(
 		ctx,
-		workspace,
+		workspaceName,
 		stdout,
 		stderr,
 		"-chdir", workingDir,
@@ -97,7 +97,7 @@ func (t *Tofu) Init(ctx context.Context, workspace, workingDir string, stdout, s
 
 func (t *Tofu) Plan(
 	ctx context.Context,
-	workspace, workingDir, outDir string,
+	workspaceName, workingDir, outDir string,
 	destroy bool,
 	stdout, stderr io.Writer,
 ) (*PlanResult, error) {
@@ -116,7 +116,7 @@ func (t *Tofu) Plan(
 
 	output, runErr := t.tofuCmd(
 		ctx,
-		workspace,
+		workspaceName,
 		stdout,
 		stderr,
 		args...,
@@ -151,7 +151,7 @@ func (t *Tofu) Plan(
 
 func (t *Tofu) Unlock(
 	ctx context.Context,
-	workspace, workingDir, lockID string,
+	workspaceName, workingDir, lockID string,
 	stdout, stderr io.Writer,
 ) error {
 	if lockID == "" {
@@ -160,7 +160,7 @@ func (t *Tofu) Unlock(
 
 	output, runErr := t.tofuCmd(
 		ctx,
-		workspace,
+		workspaceName,
 		stdout,
 		stderr,
 		"-chdir", workingDir,
@@ -217,7 +217,7 @@ func (t *Tofu) captureAndStream(buffer, stream io.Writer) io.Writer {
 	return io.MultiWriter(buffer, stream)
 }
 
-func (t *Tofu) tofuCmd(ctx context.Context, workspace string, stdout, stderr io.Writer, args ...string) (*Output, error) {
+func (t *Tofu) tofuCmd(ctx context.Context, workspaceName string, stdout, stderr io.Writer, args ...string) (*Output, error) {
 	path, err := exec.LookPath("tofu")
 	if err != nil {
 		return nil, fmt.Errorf("OpenTofu executable not found: %w", err)
@@ -230,7 +230,7 @@ func (t *Tofu) tofuCmd(ctx context.Context, workspace string, stdout, stderr io.
 
 	cmd := exec.CommandContext(ctx, path, args...)
 
-	backendURL := fmt.Sprintf("%s/state/%s", t.backendAddress, workspace)
+	backendURL := fmt.Sprintf("%s/state/%s", t.backendAddress, workspaceName)
 
 	cmd.Env = slices.DeleteFunc(os.Environ(), func(entry string) bool {
 		name, _, _ := strings.Cut(entry, "=")

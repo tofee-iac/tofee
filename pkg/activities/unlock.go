@@ -29,7 +29,7 @@ import (
 
 const GetLockIDQuery = "getLockID"
 
-func (a *Activities) unlock(ctx context.Context, workspace, workingDir string, output *commandOutput) error {
+func (a *Activities) unlock(ctx context.Context, workflowID, workingDir string, output *commandOutput) error {
 	logger := activity.GetLogger(ctx)
 	info := activity.GetInfo(ctx)
 
@@ -39,7 +39,7 @@ func (a *Activities) unlock(ctx context.Context, workspace, workingDir string, o
 
 	logger.Info("Releasing state lock", "attempt", info.Attempt)
 
-	result, err := activity.GetClient(ctx).QueryWorkflow(ctx, workspace, "", GetLockIDQuery)
+	result, err := activity.GetClient(ctx).QueryWorkflow(ctx, workflowID, "", GetLockIDQuery)
 	if err != nil {
 		return fmt.Errorf("query state lock: %w", err)
 	}
@@ -53,9 +53,14 @@ func (a *Activities) unlock(ctx context.Context, workspace, workingDir string, o
 		return nil
 	}
 
+	workspaceName, err := tofee.GetWorkspaceNameFromWorkflowID(workflowID)
+	if err != nil {
+		return err
+	}
+
 	logger.Info("Recovering state lock before retry", "lockId", lockID, "attempt", info.Attempt)
 
-	err = a.tf.Unlock(ctx, workspace, workingDir, lockID, output.Stdout, output.Stderr)
+	err = a.tf.Unlock(ctx, workspaceName, workingDir, lockID, output.Stdout, output.Stderr)
 	if errors.Is(err, tofu.ErrInvalidLockID) {
 		return temporal.NewNonRetryableApplicationError(
 			"State lock ID no longer matches. Automatic recovery has stopped.",

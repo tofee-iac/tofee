@@ -96,13 +96,13 @@ func NewActivities(backendAddress, tmpDir string) (*Activities, error) {
 	}, nil
 }
 
-func newCommandOutput(ctx context.Context, workspaceID, updateID, stage string) *commandOutput {
+func newCommandOutput(ctx context.Context, workflowID, updateID, stage string) *commandOutput {
 	logger := activity.GetLogger(ctx)
 	info := activity.GetInfo(ctx)
 
 	stream := workflowstreams.NewClient(
 		activity.GetClient(ctx),
-		workspaceID,
+		workflowID,
 		workflowstreams.Options{
 			BatchInterval:    250 * time.Millisecond,
 			MaxBatchSize:     50,
