@@ -22,8 +22,11 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"os"
+	"path/filepath"
 	"time"
 
+	"github.com/rs/zerolog/log"
 	"github.com/tofee-iac/tofee/pkg/tofu"
 	"github.com/tofee-iac/tofee/pkg/utils"
 	"go.temporal.io/sdk/activity"
@@ -85,14 +88,27 @@ func (o *commandOutput) Flush() {
 }
 
 func NewActivities(backendAddress, tmpDir string) (*Activities, error) {
-	tf, err := tofu.New(backendAddress)
+	tofeeTmpDir, err := filepath.Abs(filepath.Join(tmpDir, "tofee")) // Cache dir for cloning data
+	if err != nil {
+		return nil, fmt.Errorf("resolve temporary directory: %w", err)
+	}
+
+	providerCacheDir := filepath.Join(tofeeTmpDir, "providers") // Cache dir for providers
+
+	log.Info().Str("path", providerCacheDir).Msg("Creating tmp directory")
+	if err := os.MkdirAll(providerCacheDir, 0o755); err != nil {
+		log.Error().Err(err).Msg("Error creating tmp directory")
+		return nil, err
+	}
+
+	tf, err := tofu.New(backendAddress, providerCacheDir)
 	if err != nil {
 		return nil, fmt.Errorf("error create tofu instance: %w", err)
 	}
 
 	return &Activities{
 		tf:     tf,
-		tmpDir: tmpDir,
+		tmpDir: tofeeTmpDir,
 	}, nil
 }
 

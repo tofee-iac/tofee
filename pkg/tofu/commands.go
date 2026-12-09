@@ -32,6 +32,7 @@ import (
 
 type Tofu struct {
 	backendAddress string
+	providerCache  string
 }
 
 type Output struct {
@@ -251,6 +252,10 @@ func (t *Tofu) tofuCmd(ctx context.Context, workspaceName string, stdout, stderr
 		cmd.Env = append(cmd.Env, fmt.Sprintf("TF_VAR_workspace=%s", workspaceName))
 	}
 
+	if t.providerCache != "" {
+		cmd.Env = append(cmd.Env, fmt.Sprintf("TF_PLUGIN_CACHE_DIR=%s", t.providerCache))
+	}
+
 	cmd.Stdout = t.captureAndStream(&output.Stdout, stdout)
 	cmd.Stderr = t.captureAndStream(&output.Stderr, stderr)
 
@@ -262,13 +267,14 @@ func (t *Tofu) tofuCmd(ctx context.Context, workspaceName string, stdout, stderr
 	return output, err
 }
 
-func New(backendAddress string) (*Tofu, error) {
+func New(backendAddress, providerCache string) (*Tofu, error) {
 	if backendAddress == "" {
 		return nil, fmt.Errorf("backendAddress is a required field")
 	}
 
 	return &Tofu{
 		backendAddress: backendAddress,
+		providerCache:  providerCache,
 	}, nil
 }
 
