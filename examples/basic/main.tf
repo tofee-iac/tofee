@@ -38,9 +38,14 @@ provider "aws" {
 }
 
 resource "aws_s3_bucket" "example" {
-  bucket = "my-example-bucket"
+  bucket = "my-example-bucket-${var.workspace}"
 }
 
 output "bucket_name" {
   value = aws_s3_bucket.example.bucket_domain_name
+}
+
+variable "workspace" {
+  type        = string
+  description = "Workspace name, automatically set by Tofee"
 }

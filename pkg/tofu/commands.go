@@ -247,6 +247,10 @@ func (t *Tofu) tofuCmd(ctx context.Context, workspaceName string, stdout, stderr
 		fmt.Sprintf("TF_HTTP_UNLOCK_ADDRESS=%s", backendURL),
 	)
 
+	if workspaceName != "" {
+		cmd.Env = append(cmd.Env, fmt.Sprintf("TF_VAR_workspace=%s", workspaceName))
+	}
+
 	cmd.Stdout = t.captureAndStream(&output.Stdout, stdout)
 	cmd.Stderr = t.captureAndStream(&output.Stderr, stderr)
 
