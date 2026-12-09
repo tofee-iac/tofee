@@ -59,18 +59,11 @@ func (a *Activities) Plan(ctx context.Context, input *PlanInput) (*PlanResult, e
 		return nil, err
 	}
 
-	logger.Debug("Creating temporary directory")
-	outDir, err := os.MkdirTemp("", "plan-*")
-	if err != nil {
-		logger.Error("Error creating temporary directory", "error", err)
-		return nil, err
-	}
-
 	result, err := a.tf.Plan(
 		ctx,
 		workspaceName,
 		input.Dir,
-		outDir,
+		input.Dir,
 		input.Destroy,
 		output.Stdout,
 		output.Stderr,

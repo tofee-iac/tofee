@@ -447,6 +447,7 @@ func stackWorkflowApplyUpdateHandler(ctx workflow.Context, state *stackState, in
 		StartToCloseTimeout: timeout,
 		RetryPolicy:         input.RetryPolicy(),
 		HeartbeatTimeout:    time.Minute,
+		WaitForCancellation: true,
 	})
 
 	sourcePath := input.FilePath
@@ -474,6 +475,8 @@ func stackWorkflowApplyUpdateHandler(ctx workflow.Context, state *stackState, in
 		logger.Error("Error executing clone activity", "error", err)
 		return nil, err
 	}
+
+	defer pruneCloneDirectory(ctx, cloneResult.Dir)
 
 	logger.Info("Running init activity")
 	if err := workflow.ExecuteActivity(ctx, a.Init, activities.InitInput{

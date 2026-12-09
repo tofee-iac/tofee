@@ -73,6 +73,7 @@ func PlanWorkflow(ctx workflow.Context, state *PlanState) error {
 		StartToCloseTimeout: timeout,
 		RetryPolicy:         retryPolicy,
 		HeartbeatTimeout:    time.Minute,
+		WaitForCancellation: true,
 	})
 
 	if err := workflow.SetQueryHandler(ctx, PlanWorkflowGetPlanQuery, func() (*PlanState, error) {
@@ -126,6 +127,8 @@ func generatePlanWorkflow(ctx workflow.Context, state *PlanState) error {
 	).Get(ctx, &cloneResult); err != nil {
 		return fmt.Errorf("error executing clone activity: %w", err)
 	}
+
+	defer pruneCloneDirectory(ctx, cloneResult.Dir)
 
 	state.ExecutionDir = cloneResult.Dir
 
@@ -190,4 +193,17 @@ func generatePlanWorkflow(ctx workflow.Context, state *PlanState) error {
 
 func planReadySignalName(planID string) string {
 	return StackWorkflowPlanReadySignal + ":" + planID
+}
+
+// pruneCloneDirectory delete the clone directory, but don't persist any errors
+func pruneCloneDirectory(ctx workflow.Context, dir string) {
+	logger := workflow.GetLogger(ctx)
+
+	cleanupCtx, cancel := workflow.NewDisconnectedContext(ctx)
+	defer cancel()
+
+	logger.Info("Pruning clone directory", "dir", dir)
+	if err := workflow.ExecuteActivity(cleanupCtx, a.Prune, dir).Get(cleanupCtx, nil); err != nil {
+		logger.Warn("Failed to prune clone directory", "dir", dir, "error", err)
+	}
 }
