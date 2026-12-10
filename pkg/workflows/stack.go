@@ -39,6 +39,8 @@ type stackState struct {
 	ApplyInProgress         bool         `json:"applyInProgress"`
 	ContinueAsNewRequested  bool         `json:"continueAsNewRequested,omitempty"`
 	DeleteRequested         bool         `json:"deleteRequested"`
+	DriftPolicy             *DriftPolicy `json:"driftPolicy,omitempty"`
+	DriftPolicyUpdating     bool         `json:"driftPolicyUpdating,omitempty"`
 	LockInfo                *LockRequest `json:"tfLock"`
 	PlanWorkflowIDs         []string     `json:"planWorkflowIds,omitempty"`
 	RevisionID              *uuid.UUID   `json:"revisionId"`
@@ -187,6 +189,10 @@ func checkStackWorkflowCanBeDeleted(ctx workflow.Context, state *stackState, inp
 		return err
 	}
 
+	if state.DriftPolicyUpdating {
+		return fmt.Errorf("a drift policy update is already running")
+	}
+
 	if state.LockInfo != nil {
 		return temporal.NewApplicationError(
 			"Workspace state is locked. Wait for the current operation to finish.",
@@ -239,6 +245,10 @@ func registerStackWorkflowListeners(ctx workflow.Context, state *stackState, str
 	}
 
 	if err := registerStackWorkflowStateListeners(ctx, state); err != nil {
+		return err
+	}
+
+	if err := registerStackWorkflowDriftListeners(ctx, state); err != nil {
 		return err
 	}
 
@@ -627,6 +637,15 @@ func stackWorkflowDeleteUpdateHandler(ctx workflow.Context, state *stackState, i
 
 		return fmt.Errorf("invalidate workspace plans before deletion: %w", err)
 	}
+
+	if err := updateStackDriftSchedule(ctx, nil); err != nil {
+		state.DeleteRequested = false
+		syncStackWorkflowSearchAttributes(ctx, state)
+
+		return fmt.Errorf("remove workspace drift schedule: %w", err)
+	}
+
+	state.DriftPolicy = nil
 
 	return nil
 }

@@ -96,11 +96,14 @@ func workerCmd(opts *workerCmdOpts, temporalOpts *temporal.TemporalOpts) func(cm
 		})
 
 		log.Debug().Msg("Registering workflows")
-		w.RegisterWorkflowWithOptions(workflows.StackWorkflow, workflow.RegisterOptions{
-			Name: workflows.WorkflowNameStack,
+		w.RegisterWorkflowWithOptions(workflows.DriftWorkflow, workflow.RegisterOptions{
+			Name: workflows.WorkflowNameDrift,
 		})
 		w.RegisterWorkflowWithOptions(workflows.PlanWorkflow, workflow.RegisterOptions{
 			Name: workflows.WorkflowNamePlan,
+		})
+		w.RegisterWorkflowWithOptions(workflows.StackWorkflow, workflow.RegisterOptions{
+			Name: workflows.WorkflowNameStack,
 		})
 
 		acts, err := activities.NewActivities(backend.Address, opts.TmpDir)

@@ -31,20 +31,23 @@ var (
 )
 
 const (
+	WorkflowNameDrift = "DriftWorkflow"
 	WorkflowNamePlan  = "PlanWorkflow"
 	WorkflowNameStack = "StackWorkflow"
 )
 
 const (
-	StackWorkflowApplyUpdate       = "applyUpdate"
-	StackWorkflowDeleteUpdate      = "deleteUpdate"
-	StackWorkflowDeleteStateUpdate = "deleteState"
-	StackWorkflowPlanUpdate        = "planUpdate"
-	StackWorkflowWriteStateUpdate  = "writeState"
-	StackWorkflowLockStateUpdate   = "lockUpdate"
-	StackWorkflowUnlockStateUpdate = "unlockUpdate"
+	StackWorkflowApplyUpdate          = "applyUpdate"
+	StackWorkflowConfigureDriftUpdate = "driftUpdate"
+	StackWorkflowDeleteUpdate         = "deleteUpdate"
+	StackWorkflowDeleteStateUpdate    = "deleteState"
+	StackWorkflowPlanUpdate           = "planUpdate"
+	StackWorkflowWriteStateUpdate     = "writeState"
+	StackWorkflowLockStateUpdate      = "lockUpdate"
+	StackWorkflowUnlockStateUpdate    = "unlockUpdate"
 
 	StackWorkflowReadStateQuery = "readState"
+	StackWorkflowReadDriftQuery = "readDrift"
 
 	StackWorkflowPlanReadySignal = "planReady"
 )

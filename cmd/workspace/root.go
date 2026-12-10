@@ -43,6 +43,7 @@ func New(temporalOpts *temporal.TemporalOpts) *cobra.Command {
 
 	rootCmd.AddCommand(
 		newDeleteCmd(temporalOpts),
+		newDriftCmd(temporalOpts),
 		newListCmd(temporalOpts),
 		newNewCmd(temporalOpts),
 		newSelectCmd(temporalOpts),
