@@ -1,4 +1,3 @@
-#!/bin/bash
 # Copyright 2026 Tofee authors <https://github.com/tofee-iac/tofee/graphs/contributors>
 #
 # Licensed under the Apache License, Version 2.0 (the "License");
@@ -13,13 +12,19 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-
-set -e
+set -euo pipefail
 
 export LOG_LEVEL=debug
 
 echo "Planning changes"
-planID=$(go run ../../ plan -o json | jq -r '.planId')
+plan=$(go run ../../ plan -o json)
+
+if jq -e '.hasChanges == false' >/dev/null <<< "$plan"; then
+  echo "No changes."
+  exit 0
+fi
+
+planID=$(jq -er '.planId // empty' <<< "$plan")
 
 echo "Applying plan \"${planID}\""
 go run ../../ apply "${planID}"

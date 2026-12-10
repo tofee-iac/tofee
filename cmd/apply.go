@@ -60,6 +60,9 @@ func applyCmd(opts *applyCmdOpts, temporalOpts *temporal.TemporalOpts) func(cmd 
 		if err != nil {
 			return err
 		}
+		if planID == "" {
+			return nil
+		}
 
 		if requireApproval {
 			log.Info().Msg("Waiting for approval for plan")
@@ -158,12 +161,26 @@ func ensurePlan(
 		Operation: tofu.OperationPlan,
 	}
 	if planned != nil {
-		preview.PlanID = planned.WorkflowID
 		preview.Events = planned.Events
+		preview.HasChanges = &planned.HasChanges
+
+		if planned.HasChanges {
+			preview.PlanID = planned.WorkflowID
+		}
 	}
 
 	if planErr != nil {
 		return "", opts.renderResult(cmd, preview, planErr)
+	}
+
+	if !planned.HasChanges {
+		preview.Operation = tofu.OperationApply
+		if opts.Destroy {
+			preview.Operation = tofu.OperationDestroy
+		}
+
+		// An empty ID with no error means there is nothing to apply.
+		return "", opts.renderResult(cmd, preview, nil)
 	}
 
 	preview.Status = "succeeded"

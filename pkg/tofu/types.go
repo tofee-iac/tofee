@@ -30,8 +30,9 @@ import (
 type UIOutput string
 
 type PlanResult struct {
-	Plan   []byte   `json:"plan"`
-	Events UIEvents `json:"events"`
+	Plan       []byte   `json:"plan"`
+	Events     UIEvents `json:"events"`
+	HasChanges bool     `json:"hasChanges"`
 }
 
 type UIEvents []UIEvent
@@ -42,11 +43,12 @@ type UIError struct {
 }
 
 type UIResult struct {
-	Operation string   `json:"operation"`
-	Status    string   `json:"status"`
-	PlanID    string   `json:"planId,omitempty"`
-	Events    UIEvents `json:"events"`
-	Error     *UIError `json:"error,omitempty"`
+	Operation  string   `json:"operation"`
+	Status     string   `json:"status"`
+	PlanID     string   `json:"planId,omitempty"`
+	Events     UIEvents `json:"events"`
+	Error      *UIError `json:"error,omitempty"`
+	HasChanges *bool    `json:"hasChanges,omitempty"`
 }
 
 func (r *UIResult) Render(writer io.Writer, format UIOutput) error {
@@ -115,6 +117,10 @@ func (r *UIResult) renderFailure(writer io.Writer) error {
 }
 
 func (r *UIResult) renderTable(writer io.Writer) error {
+	if r.HasChanges != nil && !*r.HasChanges {
+		return writeUITable(writer, []byte("No changes.\n"))
+	}
+
 	var summary *ChangeSummary
 	var applying bool
 

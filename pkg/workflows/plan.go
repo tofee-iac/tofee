@@ -47,12 +47,14 @@ type PlanInput struct {
 type PlanResult struct {
 	Events     tofu.UIEvents `json:"events"`
 	WorkflowID string        `json:"workflowId"`
+	HasChanges bool          `json:"hasChanges"`
 }
 
 type PlanReady struct {
 	Events     tofu.UIEvents `json:"events"`
 	WorkflowID string        `json:"workflowId"`
 	RevisionID *uuid.UUID    `json:"revisionId"`
+	HasChanges bool          `json:"hasChanges"`
 }
 
 func PlanWorkflow(ctx workflow.Context, state *PlanState) error {
@@ -183,6 +185,7 @@ func generatePlanWorkflow(ctx workflow.Context, state *PlanState) error {
 			Events:     planResult.Events,
 			WorkflowID: workflow.GetInfo(ctx).WorkflowExecution.ID,
 			RevisionID: state.RevisionID,
+			HasChanges: planResult.HasChanges,
 		},
 	).Get(ctx, nil); err != nil {
 		return fmt.Errorf("failed to notify workspace that plan is ready: %w", err)

@@ -35,9 +35,10 @@ type PlanInput struct {
 }
 
 type PlanResult struct {
-	DependencyLock []byte `json:"dependencyLock"`
-	Events         tofu.UIEvents
-	Plan           []byte `json:"plan"`
+	DependencyLock []byte        `json:"dependencyLock"`
+	Events         tofu.UIEvents `json:"events"`
+	Plan           []byte        `json:"plan"`
+	HasChanges     bool          `json:"hasChanges"`
 }
 
 func (a *Activities) Plan(ctx context.Context, input *PlanInput) (*PlanResult, error) {
@@ -96,5 +97,6 @@ func (a *Activities) Plan(ctx context.Context, input *PlanInput) (*PlanResult, e
 		DependencyLock: dependencyLock,
 		Events:         result.Events,
 		Plan:           result.Plan,
+		HasChanges:     result.HasChanges,
 	}, nil
 }

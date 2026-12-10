@@ -429,7 +429,7 @@ func stackWorkflowApplyUpdateHandler(ctx workflow.Context, state *stackState, in
 
 	applySucceeded := false
 	defer func() {
-		if finishErr := finishStackWorkflowApply(ctx, state, input.PlanID, applySucceeded); retErr == nil {
+		if finishErr := finishStackWorkflowApply(ctx, state, applySucceeded); retErr == nil {
 			retErr = finishErr
 		} else if finishErr != nil {
 			retErr = fmt.Errorf("apply finalisation also failed (%v): %w", finishErr, retErr)
@@ -543,7 +543,7 @@ func getStackWorkflowApplyPlan(ctx workflow.Context, state *stackState, planID s
 	return savedPlan, nil
 }
 
-func finishStackWorkflowApply(ctx workflow.Context, state *stackState, planID string, succeeded bool) error {
+func finishStackWorkflowApply(ctx workflow.Context, state *stackState, succeeded bool) error {
 	logger := workflow.GetLogger(ctx)
 
 	// Keep mutations blocked until revision processing and invalidation finish.
@@ -556,17 +556,16 @@ func finishStackWorkflowApply(ctx workflow.Context, state *stackState, planID st
 	}()
 
 	var err error
-	if state.StateChangedDuringApply {
+	if succeeded || state.StateChangedDuringApply {
 		var revisionID *uuid.UUID
 		revisionID, err = utils.UUID(ctx)
 		if err == nil {
 			state.RevisionID = revisionID
 			state.StateChangedDuringApply = false
 			logger.Info("Workspace revision updated", "revisionId", state.RevisionID)
+
 			err = invalidateStackWorkflowPlans(ctx, state)
 		}
-	} else if succeeded && planID != "" {
-		err = invalidateStackWorkflowPlan(ctx, state, planID)
 	}
 
 	if err != nil {
@@ -905,8 +904,20 @@ func waitForStackWorkflowPlan(
 
 	stackWorkflowPlanReadySignalHandler(ctx, state, notification)
 
+	if !notification.HasChanges {
+		if err := invalidateStackWorkflowPlan(ctx, state, planID); err != nil {
+			return nil, fmt.Errorf("close unchanged plan %q: %w", planID, err)
+		}
+
+		// Wait until the child has completed normally.
+		if err := child.Get(ctx, nil); err != nil {
+			return nil, fmt.Errorf("wait for unchanged plan %q to close: %w", planID, err)
+		}
+	}
+
 	return &PlanResult{
 		WorkflowID: planID,
 		Events:     notification.Events,
+		HasChanges: notification.HasChanges,
 	}, nil
 }

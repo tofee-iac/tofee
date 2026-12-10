@@ -108,6 +108,7 @@ func (t *Tofu) Plan(
 		"-chdir", workingDir,
 		OperationPlan,
 		"-json",
+		"-detailed-exitcode",
 		"-out", planFile,
 	}
 
@@ -122,6 +123,13 @@ func (t *Tofu) Plan(
 		stderr,
 		args...,
 	)
+	hasChanges := false
+	if exitErr, ok := errors.AsType[*exec.ExitError](runErr); ok &&
+		exitErr.ExitCode() == 2 {
+		hasChanges = true
+		runErr = nil
+	}
+
 	if runErr != nil {
 		runErr = fmt.Errorf("error planning tofu: %w", runErr)
 	}
@@ -133,7 +141,8 @@ func (t *Tofu) Plan(
 
 	events, decodeErr := decodeUIEvents(bytes.NewReader(output.Stdout.Bytes()))
 	result := &PlanResult{
-		Events: events,
+		Events:     events,
+		HasChanges: hasChanges,
 	}
 
 	// Preserve any decoded diagnostics even when planning fails.

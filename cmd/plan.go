@@ -72,8 +72,12 @@ func planCmd(opts *planCmdOpts, temporalOpts *temporal.TemporalOpts) func(cmd *c
 			Operation: tofu.OperationPlan,
 		}
 		if result != nil {
-			uiResult.PlanID = result.WorkflowID
 			uiResult.Events = result.Events
+			uiResult.HasChanges = &result.HasChanges
+
+			if result.HasChanges {
+				uiResult.PlanID = result.WorkflowID
+			}
 		}
 
 		return opts.renderResult(cmd, uiResult, err)
