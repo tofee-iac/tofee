@@ -45,7 +45,8 @@ const (
 	StackWorkflowLockStateUpdate   = "lockUpdate"
 	StackWorkflowUnlockStateUpdate = "unlockUpdate"
 
-	StackWorkflowReadStateQuery = "readState"
+	StackWorkflowReadStateQuery   = "readState"
+	StackWorkflowGetSnapshotQuery = "getSnapshot"
 
 	StackWorkflowPlanReadySignal = "planReady"
 )

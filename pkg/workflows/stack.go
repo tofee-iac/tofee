@@ -243,6 +243,10 @@ func registerStackWorkflowListeners(ctx workflow.Context, state *stackState, str
 		return err
 	}
 
+	if err := registerStackWorkflowStateQueries(ctx, state); err != nil {
+		return err
+	}
+
 	return nil
 }
 
@@ -328,17 +332,6 @@ func registerStackWorkflowStateListeners(ctx workflow.Context, state *stackState
 	workflowID := info.WorkflowExecution.ID
 	runID := info.WorkflowExecution.RunID
 
-	logger.Debug("Registering lock ID listener", "workspace", workflowID, "runId", runID)
-	if err := workflow.SetQueryHandler(
-		ctx,
-		StackWorkflowGetLockIDQuery,
-		func() (string, error) {
-			return stackWorkflowGetLockIDQueryHandler(state)
-		},
-	); err != nil {
-		return fmt.Errorf("error registering lock ID handler: %w", err)
-	}
-
 	logger.Debug("Registering delete state listener", "workspace", workflowID, "runId", runID)
 	if err := workflow.SetUpdateHandler(
 		ctx,
@@ -367,17 +360,6 @@ func registerStackWorkflowStateListeners(ctx workflow.Context, state *stackState
 		},
 	); err != nil {
 		return fmt.Errorf("error registering lock state handler: %w", err)
-	}
-
-	logger.Debug("Registering read state listener", "workspace", workflowID, "runId", runID)
-	if err := workflow.SetQueryHandler(
-		ctx,
-		StackWorkflowReadStateQuery,
-		func() ([]byte, error) {
-			return stackWorkflowReadStateQueryHandler(state)
-		},
-	); err != nil {
-		return fmt.Errorf("error registering read state handler: %w", err)
 	}
 
 	logger.Debug("Registering unlock state listener", "workspace", workflowID, "runId", runID)
@@ -409,6 +391,49 @@ func registerStackWorkflowStateListeners(ctx workflow.Context, state *stackState
 		workflow.UpdateHandlerOptions{},
 	); err != nil {
 		return fmt.Errorf("error registering write state handler: %w", err)
+	}
+
+	return nil
+}
+
+func registerStackWorkflowStateQueries(ctx workflow.Context, state *stackState) error {
+	info := workflow.GetInfo(ctx)
+	logger := workflow.GetLogger(ctx)
+
+	workflowID := info.WorkflowExecution.ID
+	runID := info.WorkflowExecution.RunID
+
+	logger.Debug("Registering lock ID listener", "workspace", workflowID, "runId", runID)
+	if err := workflow.SetQueryHandler(
+		ctx,
+		StackWorkflowGetLockIDQuery,
+		func() (string, error) {
+			return stackWorkflowGetLockIDQueryHandler(state)
+		},
+	); err != nil {
+		return fmt.Errorf("error registering lock ID handler: %w", err)
+	}
+
+	logger.Debug("Registering read state listener", "workspace", workflowID, "runId", runID)
+	if err := workflow.SetQueryHandler(
+		ctx,
+		StackWorkflowReadStateQuery,
+		func() ([]byte, error) {
+			return stackWorkflowReadStateQueryHandler(state)
+		},
+	); err != nil {
+		return fmt.Errorf("error registering read state handler: %w", err)
+	}
+
+	logger.Debug("Registering get snapshot listener", "workspace", workflowID, "runId", runID)
+	if err := workflow.SetQueryHandler(
+		ctx,
+		StackWorkflowGetSnapshotQuery,
+		func() ([]byte, error) {
+			return state.Snapshot, nil
+		},
+	); err != nil {
+		return fmt.Errorf("error registering get snapshot handler: %w", err)
 	}
 
 	return nil
