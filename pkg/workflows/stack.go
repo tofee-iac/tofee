@@ -464,13 +464,8 @@ func stackWorkflowApplyUpdateHandler(ctx workflow.Context, state *stackState, in
 
 	syncStackWorkflowSearchAttributes(ctx, state)
 
-	timeout := input.Timeout
-	if timeout == 0 {
-		timeout = DefaultActivityTimeout
-	}
-
 	ctx = workflow.WithActivityOptions(ctx, workflow.ActivityOptions{
-		StartToCloseTimeout: timeout,
+		StartToCloseTimeout: input.GetTimeout(),
 		RetryPolicy:         input.RetryPolicy(),
 		HeartbeatTimeout:    time.Minute,
 		WaitForCancellation: true,
@@ -726,13 +721,13 @@ func stackWorkflowPlanUpdateHandler(ctx workflow.Context, state *stackState, inp
 		childCtx,
 		PlanWorkflow,
 		&PlanState{
-			WorkflowID:  workflowID,
-			RevisionID:  revisionID,
-			Destroy:     input.Destroy,
-			FilePath:    input.FilePath,
-			OperationID: workflow.GetCurrentUpdateInfo(ctx).ID,
-			RetryPolicy: input.RetryPolicy(),
-			Timeout:     input.Timeout,
+			WorkflowID:    workflowID,
+			RevisionID:    revisionID,
+			Destroy:       input.Destroy,
+			FilePath:      input.FilePath,
+			OperationID:   workflow.GetCurrentUpdateInfo(ctx).ID,
+			RetryPolicy:   input.RetryPolicy(),
+			CommonTimeout: input.CommonTimeout,
 		},
 	)
 

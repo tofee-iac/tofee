@@ -53,12 +53,22 @@ func ParseDriftMode(t string) (DriftMode, error) {
 }
 
 type DriftInput struct {
+	CommonTimeout
+	CommonRetryPolicy
+
 	WorkspaceName string   `json:"workspace"`
 	Mode          string   `json:"mode"`
 	NotifyTargets []string `json:"notifyTargets"`
 }
 
 func (d *DriftInput) Validate() error {
+	if err := d.CommonTimeout.Validate(); err != nil {
+		return err
+	}
+	if err := d.CommonRetryPolicy.Validate(); err != nil {
+		return err
+	}
+
 	if d.WorkspaceName == "" {
 		return fmt.Errorf("workspace name is required")
 	}
@@ -102,10 +112,47 @@ func DriftWorkflow(ctx workflow.Context, input *DriftInput) (*DriftResult, error
 		return nil, err
 	}
 
-	// Get workspace ID from input's name
+	// Get the latest snapshot from the workspace
+	info := workflow.GetInfo(ctx)
+	logger := workflow.GetLogger(ctx)
 	workspaceID := GetWorkflowIDFromWorkspaceName(input.WorkspaceName)
 
-	// Run plan
+	ctx = workflow.WithActivityOptions(ctx, workflow.ActivityOptions{
+		StartToCloseTimeout: input.GetTimeout(),
+		HeartbeatTimeout:    time.Minute,
+		RetryPolicy:         input.RetryPolicy(),
+		WaitForCancellation: true,
+	})
+
+	logger.Debug("Get the latest snapshot from the stack workflow", "workspaceId", workspaceID)
+	var snapshot []byte
+	if err := workflow.ExecuteActivity(ctx, a.GetStackSnapshot, workspaceID).Get(ctx, &snapshot); err != nil {
+		return nil, fmt.Errorf("get drift configuration snapshot: %w", err)
+	}
+
+	logger.Debug("Clone the snapshot to disk", "workspaceId", workspaceID)
+	var cloned *activities.CloneResult
+	if err := workflow.ExecuteActivity(ctx, a.Clone, activities.CloneInput{
+		Snapshot: snapshot,
+	}).Get(ctx, &cloned); err != nil {
+		return nil, fmt.Errorf("restore drift configuration snapshot: %w", err)
+	}
+	defer pruneCloneDirectory(ctx, cloned.Dir)
+
+	logger.Debug("Initialise the TF directory", "workspaceId", workspaceID)
+	if err := workflow.ExecuteActivity(
+		ctx,
+		a.Init,
+		activities.InitInput{
+			Dir:         cloned.Dir,
+			OperationID: info.WorkflowExecution.RunID,
+			WorkflowID:  workspaceID,
+		},
+	).Get(ctx, nil); err != nil {
+		return nil, fmt.Errorf("initialise drift configuration: %w", err)
+	}
+
+	// Run the plan
 
 	// Check for drift
 

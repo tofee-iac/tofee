@@ -30,10 +30,10 @@ import (
 
 type PlanState struct {
 	activities.GetPlanResult
+	CommonTimeout
 
 	OperationID string                `json:"operationId"`
 	RetryPolicy *temporal.RetryPolicy `json:"retryPolicy,omitempty"`
-	Timeout     time.Duration         `json:"timeout,omitempty"`
 }
 
 const PlanWorkflowInvalidateSignal = "invalidatePlan"
@@ -61,18 +61,13 @@ func PlanWorkflow(ctx workflow.Context, state *PlanState) error {
 	logger := workflow.GetLogger(ctx)
 	logger.Info("Creating plan", "workspace", state.WorkflowID, "revisionId", state.RevisionID)
 
-	timeout := state.Timeout
-	if timeout == 0 {
-		timeout = DefaultActivityTimeout
-	}
-
 	retryPolicy := state.RetryPolicy
 	if retryPolicy == nil {
 		retryPolicy = &temporal.RetryPolicy{}
 	}
 
 	ctx = workflow.WithActivityOptions(ctx, workflow.ActivityOptions{
-		StartToCloseTimeout: timeout,
+		StartToCloseTimeout: state.GetTimeout(),
 		RetryPolicy:         retryPolicy,
 		HeartbeatTimeout:    time.Minute,
 		WaitForCancellation: true,

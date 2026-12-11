@@ -46,7 +46,7 @@ const (
 	StackWorkflowUnlockStateUpdate = "unlockUpdate"
 
 	StackWorkflowReadStateQuery   = "readState"
-	StackWorkflowGetSnapshotQuery = "getSnapshot"
+	StackWorkflowGetSnapshotQuery = activities.GetSnapshotQuery
 
 	StackWorkflowPlanReadySignal = "planReady"
 )

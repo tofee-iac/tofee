@@ -21,14 +21,16 @@ const (
 )
 
 const (
-	TypeApplyFailed     = "ApplyFailed"
-	TypeInitFailed      = "InitFailed"
-	TypeInvalidLockID   = "InvalidLockID"
-	TypeInvalidPlanID   = "InvalidPlanID"
-	TypeInvalidPlan     = "InvalidPlan"
-	TypeOperationFailed = "OperationFailed"
-	TypePlanFailed      = "PlanFailed"
-	TypePlanNotFound    = "PlanNotFound"
-	TypePlanNotReady    = "PlanNotReady"
-	TypePlanUnavailable = "PlanUnavailable"
+	TypeApplyFailed          = "ApplyFailed"
+	TypeInitFailed           = "InitFailed"
+	TypeInvalidLockID        = "InvalidLockID"
+	TypeInvalidPlanID        = "InvalidPlanID"
+	TypeInvalidPlan          = "InvalidPlan"
+	TypeOperationFailed      = "OperationFailed"
+	TypePlanFailed           = "PlanFailed"
+	TypePlanNotFound         = "PlanNotFound"
+	TypePlanNotReady         = "PlanNotReady"
+	TypePlanUnavailable      = "PlanUnavailable"
+	TypeSnapshotUnavailable  = "SnapshotUnavailable"
+	TypeWorkspaceUnavailable = "WorkspaceUnavailable"
 )

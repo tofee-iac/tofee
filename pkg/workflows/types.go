@@ -25,15 +25,32 @@ import (
 )
 
 type CommonInput struct {
-	FilePath         string        `json:"filePath"`
-	Timeout          time.Duration `json:"timeout,omitempty"`
+	CommonRetryPolicy
+	CommonTimeout
+
+	FilePath string `json:"filePath"`
+}
+
+func (c CommonInput) Validate() error {
+	if c.FilePath == "" {
+		return fmt.Errorf("file path is required")
+	}
+
+	if err := c.CommonTimeout.Validate(); err != nil {
+		return err
+	}
+
+	return c.CommonRetryPolicy.Validate()
+}
+
+type CommonRetryPolicy struct {
 	MaxAttempts      int32         `json:"maxAttempts,omitempty"`
 	RetryInterval    time.Duration `json:"retryInterval,omitempty"`
 	RetryMaxInterval time.Duration `json:"retryMaxInterval,omitempty"`
 	RetryBackoff     float64       `json:"retryBackoff,omitempty"`
 }
 
-func (c CommonInput) RetryPolicy() *temporal.RetryPolicy {
+func (c CommonRetryPolicy) RetryPolicy() *temporal.RetryPolicy {
 	policy := &temporal.RetryPolicy{
 		InitialInterval:    c.RetryInterval,
 		BackoffCoefficient: c.RetryBackoff,
@@ -57,15 +74,7 @@ func (c CommonInput) RetryPolicy() *temporal.RetryPolicy {
 	return policy
 }
 
-func (c CommonInput) Validate() error {
-	if c.FilePath == "" {
-		return fmt.Errorf("file path is required")
-	}
-
-	if c.Timeout < 0 {
-		return fmt.Errorf("timeout must not be negative")
-	}
-
+func (c CommonRetryPolicy) Validate() error {
 	if c.MaxAttempts < 0 {
 		return fmt.Errorf("maximum attempts must not be negative")
 	}
@@ -88,6 +97,25 @@ func (c CommonInput) Validate() error {
 
 	if policy.MaximumInterval < policy.InitialInterval {
 		return fmt.Errorf("maximum retry interval must not be less than the initial retry interval")
+	}
+
+	return nil
+}
+
+type CommonTimeout struct {
+	Timeout time.Duration `json:"timeout,omitempty"`
+}
+
+func (c CommonTimeout) GetTimeout() time.Duration {
+	if c.Timeout == 0 {
+		return DefaultActivityTimeout
+	}
+	return c.Timeout
+}
+
+func (c CommonTimeout) Validate() error {
+	if c.Timeout < 0 {
+		return fmt.Errorf("timeout must not be negative")
 	}
 
 	return nil

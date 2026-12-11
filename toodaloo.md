@@ -5,4 +5,4 @@
 | File | Line Number | Author | Message |
 | --- | --- | --- | --- |
 | [pkg/activities/notify.go](pkg/activities/notify.go#L36) | 36 | Simon Emms <simon@simonemms.com> | this is just a placeholder |
-| [pkg/workflows/drift.go](pkg/workflows/drift.go#L121) | 121 | Simon Emms <simon@simonemms.com> | remove stubbed data |
+| [pkg/workflows/drift.go](pkg/workflows/drift.go#L168) | 168 | Simon Emms <simon@simonemms.com> | remove stubbed data |
