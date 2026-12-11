@@ -42,6 +42,7 @@ type stackState struct {
 	LockInfo                *LockRequest `json:"tfLock"`
 	PlanWorkflowIDs         []string     `json:"planWorkflowIds,omitempty"`
 	RevisionID              *uuid.UUID   `json:"revisionId"`
+	Snapshot                []byte       `json:"snapshot,omitempty"`
 	State                   []byte       `json:"tfState"`
 	StateChangedDuringApply bool         `json:"stateChangedDuringApply,omitempty"`
 
@@ -488,6 +489,15 @@ func stackWorkflowApplyUpdateHandler(ctx workflow.Context, state *stackState, in
 		return nil, err
 	}
 
+	logger.Info("Running snapshot activity")
+	var snapshot []byte
+	if err := workflow.ExecuteActivity(ctx, a.Snapshot, activities.SnapshotInput{
+		Dir: cloneResult.Dir,
+	}).Get(ctx, &snapshot); err != nil {
+		logger.Error("Error executing snapshot activity", "error", err)
+		return nil, fmt.Errorf("error snapshotting configuration: %w", err)
+	}
+
 	logger.Info("Running apply activity")
 	applyInput := activities.ApplyInput{
 		Destroy:     input.Destroy,
@@ -505,6 +515,8 @@ func stackWorkflowApplyUpdateHandler(ctx workflow.Context, state *stackState, in
 		logger.Error("Error executing apply activity", "error", err)
 		return nil, err
 	}
+
+	state.Snapshot = snapshot // Store the snapshot for drift detection
 
 	applySucceeded = true
 	state.ContinueAsNewRequested = true
