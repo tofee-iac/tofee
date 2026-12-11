@@ -31,6 +31,7 @@ const (
 	TypePlanNotFound         = "PlanNotFound"
 	TypePlanNotReady         = "PlanNotReady"
 	TypePlanUnavailable      = "PlanUnavailable"
+	TypeRevisionIDNotSet     = "RevisionIDNotSet"
 	TypeSnapshotUnavailable  = "SnapshotUnavailable"
 	TypeWorkspaceUnavailable = "WorkspaceUnavailable"
 )

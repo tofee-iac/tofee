@@ -20,6 +20,7 @@ import (
 	"context"
 	"fmt"
 
+	"github.com/tofee-iac/tofee/pkg/tofee"
 	"go.temporal.io/sdk/activity"
 )
 
@@ -33,19 +34,25 @@ const (
 	NotifyActivityNoop NotifyActivity = "notify.noop"
 )
 
-// @todo(sje): this is just a placeholder
-type NotifyInput struct {
-	Name string `json:"name"`
-}
-
 func logLine(actName NotifyActivity, msg string) string {
 	return fmt.Sprintf("[%s]: %s", actName, msg)
 }
 
-func NotifyNoop(ctx context.Context, input *NotifyInput) error {
+// NotifyNoop is a simple function that writes the change to the Worker's log.
+// This isn't really designed for production use, but to show how this could
+// notify about the change and what data is available
+func NotifyNoop(ctx context.Context, input *tofee.DriftData) error {
 	logger := activity.GetLogger(ctx)
 
-	logger.Info(logLine(NotifyActivityNoop, "Input received"), "input", input)
+	logger.Info(logLine(NotifyActivityNoop, "Input received"),
+		"hasChanges", input.HasChanges,
+		"outputChanges", input.OutputChanges,
+		"planId", input.PlanID,
+		"resourceChanges", input.ResourceChanges,
+		"revisionId", input.RevisionID,
+		"workspaceId", input.WorkspaceID,
+		"workspaceName", input.WorkspaceName,
+	)
 
 	return nil
 }

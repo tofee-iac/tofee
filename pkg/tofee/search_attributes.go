@@ -51,6 +51,7 @@ const (
 )
 
 const (
+	SA_HAS_CHANGES    AttributeName = "TofeeHasChanges"    // Drift mode has changes
 	SA_HAS_RESOURCES  AttributeName = "TofeeHasResources"  // Records resources are present
 	SA_PHASE          AttributeName = "TofeePhase"         // The phase we're in
 	SA_PLAN_MODE      AttributeName = "TofeePlanMode"      // The plan mode
@@ -59,6 +60,7 @@ const (
 )
 
 var searchAttributes saMap = saMap{
+	SA_HAS_CHANGES:    enums.INDEXED_VALUE_TYPE_BOOL,
 	SA_HAS_RESOURCES:  enums.INDEXED_VALUE_TYPE_BOOL,
 	SA_PHASE:          enums.INDEXED_VALUE_TYPE_KEYWORD,
 	SA_PLAN_MODE:      enums.INDEXED_VALUE_TYPE_KEYWORD,

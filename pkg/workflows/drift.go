@@ -17,10 +17,14 @@
 package workflows
 
 import (
+	"encoding/json"
 	"fmt"
 	"time"
 
 	"github.com/tofee-iac/tofee/pkg/activities"
+	"github.com/tofee-iac/tofee/pkg/tofee"
+	"github.com/tofee-iac/tofee/pkg/utils"
+	"go.temporal.io/api/enums/v1"
 	"go.temporal.io/sdk/temporal"
 	"go.temporal.io/sdk/workflow"
 )
@@ -59,6 +63,7 @@ type DriftInput struct {
 	WorkspaceName string   `json:"workspace"`
 	Mode          string   `json:"mode"`
 	NotifyTargets []string `json:"notifyTargets"`
+	PolicyID      string   `json:"policyId,omitempty"`
 }
 
 func (d *DriftInput) Validate() error {
@@ -92,12 +97,7 @@ func (d *DriftInput) Validate() error {
 	return nil
 }
 
-type DriftResult struct {
-	WorkspaceName string `json:"workspace"`
-	WorkspaceID   string `json:"workspaceId"`
-}
-
-func DriftWorkflow(ctx workflow.Context, input *DriftInput) (*DriftResult, error) {
+func DriftWorkflow(ctx workflow.Context, input *DriftInput) (*tofee.DriftData, error) {
 	// Validate
 	if input == nil {
 		return nil, fmt.Errorf("drift input not provided")
@@ -107,17 +107,12 @@ func DriftWorkflow(ctx workflow.Context, input *DriftInput) (*DriftResult, error
 		return nil, fmt.Errorf("drift input data invalid: %w", err)
 	}
 
-	mode, err := ParseDriftMode(input.Mode)
-	if err != nil {
-		return nil, err
-	}
-
 	// Get the latest snapshot from the workspace
-	info := workflow.GetInfo(ctx)
+	// info := workflow.GetInfo(ctx)
 	logger := workflow.GetLogger(ctx)
 	workspaceID := GetWorkflowIDFromWorkspaceName(input.WorkspaceName)
 
-	ctx = workflow.WithActivityOptions(ctx, workflow.ActivityOptions{
+	activityCtx := workflow.WithActivityOptions(ctx, workflow.ActivityOptions{
 		StartToCloseTimeout: input.GetTimeout(),
 		HeartbeatTimeout:    time.Minute,
 		RetryPolicy:         input.RetryPolicy(),
@@ -125,54 +120,210 @@ func DriftWorkflow(ctx workflow.Context, input *DriftInput) (*DriftResult, error
 	})
 
 	logger.Debug("Get the latest snapshot from the stack workflow", "workspaceId", workspaceID)
-	var snapshot []byte
-	if err := workflow.ExecuteActivity(ctx, a.GetStackSnapshot, workspaceID).Get(ctx, &snapshot); err != nil {
+	var snapshot *activities.GetStackSnapshotResult
+	if err := workflow.ExecuteActivity(activityCtx, a.GetStackSnapshot, workspaceID).Get(activityCtx, &snapshot); err != nil {
 		return nil, fmt.Errorf("get drift configuration snapshot: %w", err)
 	}
 
-	logger.Debug("Clone the snapshot to disk", "workspaceId", workspaceID)
-	var cloned *activities.CloneResult
-	if err := workflow.ExecuteActivity(ctx, a.Clone, activities.CloneInput{
-		Snapshot: snapshot,
-	}).Get(ctx, &cloned); err != nil {
-		return nil, fmt.Errorf("restore drift configuration snapshot: %w", err)
-	}
-	defer pruneCloneDirectory(ctx, cloned.Dir)
-
-	logger.Debug("Initialise the TF directory", "workspaceId", workspaceID)
-	if err := workflow.ExecuteActivity(
+	if err := workflow.UpsertTypedSearchAttributes(
 		ctx,
-		a.Init,
-		activities.InitInput{
-			Dir:         cloned.Dir,
-			OperationID: info.WorkflowExecution.RunID,
-			WorkflowID:  workspaceID,
-		},
-	).Get(ctx, nil); err != nil {
-		return nil, fmt.Errorf("initialise drift configuration: %w", err)
+		temporal.NewSearchAttributeKeyKeyword(tofee.SA_REVISION_ID.String()).
+			ValueSet(snapshot.RevisionID.String()),
+		temporal.NewSearchAttributeKeyKeyword(tofee.SA_PLAN_WORKSPACE.String()).
+			ValueSet(input.WorkspaceName),
+		temporal.NewSearchAttributeKeyKeyword(tofee.SA_PHASE.String()).
+			ValueSet(input.Mode),
+	); err != nil {
+		return nil, fmt.Errorf("setting drift initial status: %w", err)
 	}
 
 	// Run the plan
-
-	// Check for drift
-
-	// Apply or notify the changes
-	switch mode {
-	case DriftModeApply:
-	case DriftModeNotify:
-		if err := driftNotify(ctx, input.NotifyTargets); err != nil {
-			return nil, err
-		}
+	child, err := startPlanWorkflow(ctx, &PlanState{
+		WorkflowID:    workspaceID,
+		RevisionID:    snapshot.RevisionID,
+		Snapshot:      snapshot.Snapshot,
+		OperationID:   workflow.GetInfo(ctx).WorkflowExecution.RunID,
+		RetryPolicy:   input.RetryPolicy(),
+		CommonTimeout: input.CommonTimeout,
+	})
+	if err != nil {
+		return nil, err
 	}
 
-	// @todo(sje): remove stubbed data
-	return &DriftResult{
+	var execution workflow.Execution
+	if err := child.GetChildWorkflowExecution().Get(ctx, &execution); err != nil {
+		return nil, fmt.Errorf("error starting drift plan workflow: %w", err)
+	}
+
+	logger.Info("Drift plan started", "planId", execution.ID)
+
+	ready, err := waitForPlanReadiness(ctx, child, execution, snapshot)
+	if err != nil {
+		return nil, err
+	}
+
+	logger.Info(
+		"Drift plan ready",
+		"planId", ready.WorkflowID,
+		"hasChanges", ready.HasChanges,
+	)
+
+	if err := workflow.UpsertTypedSearchAttributes(
+		ctx,
+		temporal.NewSearchAttributeKeyBool(tofee.SA_HAS_CHANGES.String()).
+			ValueSet(ready.HasChanges),
+	); err != nil {
+		return nil, fmt.Errorf("setting drift change status: %w", err)
+	}
+
+	// Check for drift
+	drift := &tofee.DriftData{
+		HasChanges:    ready.HasChanges,
+		PlanID:        ready.WorkflowID,
 		WorkspaceName: input.WorkspaceName,
 		WorkspaceID:   workspaceID,
-	}, nil
+		RevisionID:    ready.RevisionID,
+	}
+	if err := drift.SetChanges(ready.Events); err != nil {
+		return nil, err
+	}
+	if !ready.HasChanges {
+		if err := closeUnchangedDriftPlan(ctx, execution, child); err != nil {
+			return nil, err
+		}
+		return drift, nil
+	}
+
+	if err := registerDriftPlan(activityCtx, workspaceID, ready, execution); err != nil {
+		return nil, err
+	}
+
+	if err := resolveDrift(ctx, input, drift, snapshot.RunID); err != nil {
+		return nil, err
+	}
+
+	return drift, nil
 }
 
-func driftNotify(ctx workflow.Context, targets []string) error {
+func closeUnchangedDriftPlan(
+	ctx workflow.Context,
+	execution workflow.Execution,
+	child workflow.ChildWorkflowFuture,
+) error {
+	if err := workflow.SignalExternalWorkflow(
+		ctx,
+		execution.ID,
+		"",
+		PlanWorkflowInvalidateSignal,
+		nil,
+	).Get(ctx, nil); err != nil {
+		return fmt.Errorf("invalidate unchanged drift plan: %w", err)
+	}
+
+	if err := child.Get(ctx, nil); err != nil {
+		return fmt.Errorf("wait for unchanged drift plan to close: %w", err)
+	}
+
+	return nil
+}
+
+func registerDriftPlan(
+	ctx workflow.Context,
+	workspaceID string,
+	ready *PlanReady,
+	execution workflow.Execution,
+) error {
+	logger := workflow.GetLogger(ctx)
+
+	// Register this plan on the stack workflow - this allows us to invalidate it later
+	logger.Info("Registering plan to workspace", "planId", ready.WorkflowID, "workspaceId", workspaceID)
+	if err := workflow.ExecuteActivity(
+		ctx,
+		a.RegisterStackPlan,
+		workspaceID,
+		ready.WorkflowID,
+		ready.RevisionID,
+	).Get(ctx, nil); err != nil {
+		logger.Warn("Plan registration failed; closing child",
+			"planId", ready.WorkflowID,
+			"workspaceId", workspaceID,
+			"error", err)
+
+		if cleanupErr := workflow.SignalExternalWorkflow(
+			ctx,
+			execution.ID,
+			execution.RunID,
+			PlanWorkflowInvalidateSignal,
+			nil,
+		).Get(ctx, nil); cleanupErr != nil {
+			logger.Warn("Error closing unregistered drift plan", "error", cleanupErr)
+		}
+
+		return fmt.Errorf("register drift plan with workspace: %w", err)
+	}
+
+	return nil
+}
+
+func resolveDrift(
+	ctx workflow.Context,
+	input *DriftInput,
+	drift *tofee.DriftData,
+	stackRunID string,
+) error {
+	switch DriftMode(input.Mode) {
+	case DriftModeApply:
+		return applyDriftPlan(ctx, input, drift.WorkspaceID, stackRunID, drift.PlanID)
+	case DriftModeNotify:
+		return driftNotify(ctx, drift, input.NotifyTargets)
+	default:
+		return fmt.Errorf("invalid drift mode: %q", input.Mode)
+	}
+}
+
+func applyDriftPlan(
+	ctx workflow.Context,
+	input *DriftInput,
+	workspaceID, stackRunID, planID string,
+) error {
+	if input.PolicyID == "" {
+		return fmt.Errorf("automatic drift apply requires a configured policy ID")
+	}
+
+	request, err := json.Marshal(ApplyInput{
+		CommonTimeout:     input.CommonTimeout,
+		CommonRetryPolicy: input.CommonRetryPolicy,
+		DriftPolicyID:     input.PolicyID,
+		PlanID:            planID,
+	})
+	if err != nil {
+		return fmt.Errorf("encode drift apply request: %w", err)
+	}
+
+	applyCtx := workflow.WithActivityOptions(ctx, workflow.ActivityOptions{
+		StartToCloseTimeout: 24 * time.Hour,
+		HeartbeatTimeout:    time.Minute,
+		RetryPolicy:         input.RetryPolicy(),
+		WaitForCancellation: true,
+	})
+
+	if err := workflow.ExecuteActivity(
+		applyCtx,
+		a.ApplyStackPlan,
+		activities.ApplyStackPlanInput{
+			WorkflowID: workspaceID,
+			RunID:      stackRunID,
+			PlanID:     planID,
+			Request:    request,
+		},
+	).Get(applyCtx, nil); err != nil {
+		return fmt.Errorf("apply drift plan: %w", err)
+	}
+
+	return nil
+}
+
+func driftNotify(ctx workflow.Context, driftData *tofee.DriftData, targets []string) error {
 	logger := workflow.GetLogger(ctx)
 
 	notifyCtx := workflow.WithActivityOptions(ctx, workflow.ActivityOptions{
@@ -198,9 +349,7 @@ func driftNotify(ctx workflow.Context, targets []string) error {
 
 		futures[i] = future{
 			activity: item,
-			future: workflow.ExecuteActivity(notifyCtx, item, &activities.NotifyInput{
-				Name: "simon",
-			}),
+			future:   workflow.ExecuteActivity(notifyCtx, item, driftData),
 		}
 	}
 
@@ -213,4 +362,84 @@ func driftNotify(ctx workflow.Context, targets []string) error {
 	}
 
 	return nil
+}
+
+func startPlanWorkflow(
+	ctx workflow.Context,
+	state *PlanState,
+) (workflow.ChildWorkflowFuture, error) {
+	planID, err := utils.UUID(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("error creating plan id: %w", err)
+	}
+
+	workspaceName, err := GetWorkspaceNameFromWorkflowID(state.WorkflowID)
+	if err != nil {
+		return nil, err
+	}
+
+	mode := PlanModeApply
+	if state.Destroy {
+		mode = PlanModeDestroy
+	}
+
+	childCtx := workflow.WithChildOptions(ctx, workflow.ChildWorkflowOptions{
+		WorkflowID:        fmt.Sprintf("plan:%s", planID),
+		TaskQueue:         TaskQueue,
+		ParentClosePolicy: enums.PARENT_CLOSE_POLICY_ABANDON,
+		TypedSearchAttributes: tofee.PlanSearchAttributes(
+			mode,
+			state.RevisionID.String(),
+			workspaceName,
+		),
+	})
+
+	return workflow.ExecuteChildWorkflow(childCtx, PlanWorkflow, state), nil
+}
+
+func waitForPlanReadiness(
+	ctx workflow.Context,
+	child workflow.ChildWorkflowFuture,
+	execution workflow.Execution,
+	snapshot *activities.GetStackSnapshotResult,
+) (*PlanReady, error) {
+	var ready PlanReady
+	var waitErr error
+
+	selector := workflow.NewSelector(ctx)
+
+	selector.AddReceive(
+		workflow.GetSignalChannel(ctx, planReadySignalName(execution.ID)),
+		func(channel workflow.ReceiveChannel, _ bool) {
+			channel.Receive(ctx, &ready)
+		},
+	)
+
+	selector.AddFuture(child, func(future workflow.Future) {
+		if err := future.Get(ctx, nil); err != nil {
+			waitErr = fmt.Errorf("drift plan failed: %w", err)
+			return
+		}
+
+		waitErr = fmt.Errorf("drift plan completed before becoming ready")
+	})
+
+	selector.AddReceive(ctx.Done(), func(_ workflow.ReceiveChannel, _ bool) {
+		waitErr = ctx.Err()
+	})
+
+	selector.Select(ctx)
+
+	if waitErr != nil {
+		return nil, waitErr
+	}
+
+	if ready.WorkflowID != execution.ID || ready.RevisionID == nil {
+		return nil, fmt.Errorf("invalid drift plan readiness notification")
+	}
+	if ready.RevisionID.Compare(*snapshot.RevisionID) != 0 {
+		return nil, fmt.Errorf("drift plan revision does not match its snapshot")
+	}
+
+	return &ready, nil
 }

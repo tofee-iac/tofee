@@ -37,16 +37,19 @@ const (
 )
 
 const (
-	StackWorkflowApplyUpdate       = "applyUpdate"
-	StackWorkflowDeleteUpdate      = "deleteUpdate"
-	StackWorkflowDeleteStateUpdate = "deleteState"
-	StackWorkflowPlanUpdate        = "planUpdate"
-	StackWorkflowWriteStateUpdate  = "writeState"
-	StackWorkflowLockStateUpdate   = "lockUpdate"
-	StackWorkflowUnlockStateUpdate = "unlockUpdate"
+	StackWorkflowApplyUpdate          = activities.ApplyStackPlanUpdate
+	StackWorkflowConfigureDriftUpdate = "configureDrift"
+	StackWorkflowDeleteUpdate         = "deleteUpdate"
+	StackWorkflowDeleteStateUpdate    = "deleteState"
+	StackWorkflowPlanUpdate           = "planUpdate"
+	StackWorkflowWriteStateUpdate     = "writeState"
+	StackWorkflowLockStateUpdate      = "lockUpdate"
+	StackWorkflowUnlockStateUpdate    = "unlockUpdate"
 
-	StackWorkflowReadStateQuery   = "readState"
-	StackWorkflowGetSnapshotQuery = activities.GetSnapshotQuery
+	StackWorkflowReadDriftQuery     = "readDrift"
+	StackWorkflowReadStateQuery     = "readState"
+	StackWorkflowGetSnapshotQuery   = activities.GetSnapshotQuery
+	StackWorkflowRegisterPlanUpdate = activities.RegisterStackPlanUpdate
 
 	StackWorkflowPlanReadySignal = "planReady"
 )

@@ -20,6 +20,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"uuid"
 
 	"github.com/tofee-iac/tofee/pkg/tofee"
 	"go.temporal.io/api/enums/v1"
@@ -31,7 +32,13 @@ import (
 
 const GetSnapshotQuery = "getSnapshot"
 
-func (a *Activities) GetStackSnapshot(ctx context.Context, workflowID string) ([]byte, error) {
+type GetStackSnapshotResult struct {
+	Snapshot   []byte     `json:"snapshot"`
+	RevisionID *uuid.UUID `json:"revisionId"`
+	RunID      string     `json:"runId"`
+}
+
+func (a *Activities) GetStackSnapshot(ctx context.Context, workflowID string) (*GetStackSnapshotResult, error) {
 	c := activity.GetClient(ctx)
 
 	stopHeartbeat := a.startHeartbeat(ctx)
@@ -62,12 +69,12 @@ func (a *Activities) GetStackSnapshot(ctx context.Context, workflowID string) ([
 		)
 	}
 
-	var snapshot []byte
-	if err := response.QueryResult.Get(&snapshot); err != nil {
-		return nil, fmt.Errorf("decode workspace state: %w", err)
+	var result GetStackSnapshotResult
+	if err := response.QueryResult.Get(&result); err != nil {
+		return nil, fmt.Errorf("decode workspace snapshot: %w", err)
 	}
 
-	if len(snapshot) == 0 {
+	if len(result.Snapshot) == 0 {
 		return nil, temporal.NewNonRetryableApplicationError(
 			"Workspace has no successfully applied configuration snapshot",
 			tofee.TypeSnapshotUnavailable,
@@ -75,5 +82,13 @@ func (a *Activities) GetStackSnapshot(ctx context.Context, workflowID string) ([
 		)
 	}
 
-	return snapshot, nil
+	if result.RevisionID == nil {
+		return nil, temporal.NewNonRetryableApplicationError(
+			"Workspace has no revision ID set",
+			tofee.TypeRevisionIDNotSet,
+			nil,
+		)
+	}
+
+	return &result, nil
 }

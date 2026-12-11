@@ -39,6 +39,8 @@ type stackState struct {
 	ApplyInProgress         bool         `json:"applyInProgress"`
 	ContinueAsNewRequested  bool         `json:"continueAsNewRequested,omitempty"`
 	DeleteRequested         bool         `json:"deleteRequested"`
+	DriftPolicy             *DriftPolicy `json:"driftPolicy,omitempty"`
+	DriftPolicyUpdating     bool         `json:"driftPolicyUpdating,omitempty"`
 	LockInfo                *LockRequest `json:"tfLock"`
 	PlanWorkflowIDs         []string     `json:"planWorkflowIds,omitempty"`
 	RevisionID              *uuid.UUID   `json:"revisionId"`
@@ -75,8 +77,21 @@ type UnlockResult struct {
 type ApplyInput struct {
 	CommonInput
 
-	Destroy bool   `json:"destroy,omitempty"`
-	PlanID  string `json:"planId"`
+	Destroy       bool   `json:"destroy,omitempty"`
+	DriftPolicyID string `json:"driftPolicyId,omitempty"`
+	PlanID        string `json:"planId"`
+}
+
+func (i *ApplyInput) Validate() error {
+	if i.PlanID == "" {
+		return i.CommonInput.Validate()
+	}
+
+	if err := i.CommonTimeout.Validate(); err != nil {
+		return err
+	}
+
+	return i.CommonRetryPolicy.Validate()
 }
 
 type ApplyResult struct {
@@ -195,6 +210,13 @@ func checkStackWorkflowCanBeDeleted(ctx workflow.Context, state *stackState, inp
 		)
 	}
 
+	if state.DriftPolicyUpdating {
+		return temporal.NewApplicationError(
+			"Drift policy is being updated. Try again shortly.",
+			TypeWorkspaceDeleteBlocked,
+		)
+	}
+
 	if input.Force {
 		return nil
 	}
@@ -244,6 +266,14 @@ func registerStackWorkflowListeners(ctx workflow.Context, state *stackState, str
 	}
 
 	if err := registerStackWorkflowStateQueries(ctx, state); err != nil {
+		return err
+	}
+
+	if err := registerStackWorkflowDriftListeners(ctx, state); err != nil {
+		return err
+	}
+
+	if err := registerStackWorkflowPlanRegistration(ctx, state); err != nil {
 		return err
 	}
 
@@ -320,6 +350,41 @@ func registerStackWorkflowOperationListeners(ctx workflow.Context, state *stackS
 		},
 	); err != nil {
 		return fmt.Errorf("error registering delete handler: %w", err)
+	}
+
+	return nil
+}
+
+func registerStackWorkflowPlanRegistration(ctx workflow.Context, state *stackState) error {
+	if err := workflow.SetUpdateHandler(
+		ctx,
+		StackWorkflowRegisterPlanUpdate,
+		func(_ workflow.Context, planID string, revisionID *uuid.UUID) error {
+			if state.DeleteRequested {
+				return temporal.NewNonRetryableApplicationError(
+					"Workspace is closing",
+					tofee.TypeWorkspaceUnavailable,
+					nil,
+				)
+			}
+
+			if planID == "" || revisionID == nil || state.RevisionID == nil ||
+				revisionID.Compare(*state.RevisionID) != 0 {
+				return temporal.NewNonRetryableApplicationError(
+					"Plan is stale or invalid",
+					tofee.TypeInvalidPlan,
+					nil,
+				)
+			}
+
+			if !slices.Contains(state.PlanWorkflowIDs, planID) {
+				state.PlanWorkflowIDs = append(state.PlanWorkflowIDs, planID)
+			}
+
+			return nil
+		},
+	); err != nil {
+		return fmt.Errorf("register plan registration handler: %w", err)
 	}
 
 	return nil
@@ -429,8 +494,12 @@ func registerStackWorkflowStateQueries(ctx workflow.Context, state *stackState) 
 	if err := workflow.SetQueryHandler(
 		ctx,
 		StackWorkflowGetSnapshotQuery,
-		func() ([]byte, error) {
-			return state.Snapshot, nil
+		func() (*activities.GetStackSnapshotResult, error) {
+			return &activities.GetStackSnapshotResult{
+				RevisionID: state.RevisionID,
+				Snapshot:   state.Snapshot,
+				RunID:      runID,
+			}, nil
 		},
 	); err != nil {
 		return fmt.Errorf("error registering get snapshot handler: %w", err)
@@ -445,7 +514,7 @@ func stackWorkflowApplyUpdateHandler(ctx workflow.Context, state *stackState, in
 	workflowID := workflow.GetInfo(ctx).WorkflowExecution.ID
 	operationID := workflow.GetCurrentUpdateInfo(ctx).ID
 
-	if err := checkChangeCanBeMade(ctx, state); err != nil {
+	if err := stackWorkflowApplyUpdateValidator(ctx, state, input); err != nil {
 		return nil, err
 	}
 
@@ -667,6 +736,16 @@ func stackWorkflowApplyUpdateValidator(ctx workflow.Context, state *stackState, 
 		return err
 	}
 
+	if input.DriftPolicyID != "" {
+		policy := state.DriftPolicy
+		if state.DriftPolicyUpdating ||
+			policy == nil ||
+			policy.PolicyID != input.DriftPolicyID ||
+			policy.Mode != string(DriftModeApply) {
+			return fmt.Errorf("automatic drift apply rejected: policy is disabled, changed or being updated")
+		}
+	}
+
 	return checkChangeCanBeMade(ctx, state)
 }
 
@@ -685,6 +764,15 @@ func stackWorkflowDeleteUpdateHandler(ctx workflow.Context, state *stackState, i
 		return fmt.Errorf("invalidate workspace plans before deletion: %w", err)
 	}
 
+	if err := updateStackDriftSchedule(ctx, nil); err != nil {
+		state.DeleteRequested = false
+		syncStackWorkflowSearchAttributes(ctx, state)
+
+		return fmt.Errorf("remove drift schedule before workspace deletion: %w", err)
+	}
+
+	state.DriftPolicy = nil
+
 	return nil
 }
 
@@ -694,42 +782,18 @@ func stackWorkflowPlanUpdateHandler(ctx workflow.Context, state *stackState, inp
 	}
 
 	revisionID := state.RevisionID
-	planID, err := utils.UUID(ctx)
-	if err != nil {
-		return nil, fmt.Errorf("error creating plan id: %w", err)
-	}
-
-	mode := PlanModeApply
-	if input.Destroy {
-		mode = PlanModeDestroy
-	}
-
-	workflowID := workflow.GetInfo(ctx).WorkflowExecution.ID
-	workspaceName, err := GetWorkspaceNameFromWorkflowID(workflowID)
+	child, err := startPlanWorkflow(ctx, &PlanState{
+		WorkflowID:    workflow.GetInfo(ctx).WorkflowExecution.ID,
+		RevisionID:    revisionID,
+		Destroy:       input.Destroy,
+		FilePath:      input.FilePath,
+		OperationID:   workflow.GetCurrentUpdateInfo(ctx).ID,
+		RetryPolicy:   input.RetryPolicy(),
+		CommonTimeout: input.CommonTimeout,
+	})
 	if err != nil {
 		return nil, err
 	}
-
-	childCtx := workflow.WithChildOptions(ctx, workflow.ChildWorkflowOptions{
-		WorkflowID:            fmt.Sprintf("plan:%s", planID),
-		TaskQueue:             TaskQueue,
-		ParentClosePolicy:     enumspb.PARENT_CLOSE_POLICY_ABANDON,
-		TypedSearchAttributes: tofee.PlanSearchAttributes(mode, revisionID.String(), workspaceName),
-	})
-
-	child := workflow.ExecuteChildWorkflow(
-		childCtx,
-		PlanWorkflow,
-		&PlanState{
-			WorkflowID:    workflowID,
-			RevisionID:    revisionID,
-			Destroy:       input.Destroy,
-			FilePath:      input.FilePath,
-			OperationID:   workflow.GetCurrentUpdateInfo(ctx).ID,
-			RetryPolicy:   input.RetryPolicy(),
-			CommonTimeout: input.CommonTimeout,
-		},
-	)
 
 	var execution workflow.Execution
 	if err := child.GetChildWorkflowExecution().Get(ctx, &execution); err != nil {

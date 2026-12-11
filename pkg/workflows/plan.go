@@ -120,7 +120,7 @@ func generatePlanWorkflow(ctx workflow.Context, state *PlanState) error {
 	if err := workflow.ExecuteActivity(
 		ctx,
 		a.Clone,
-		activities.CloneInput{FilePath: state.FilePath},
+		activities.CloneInput{FilePath: state.FilePath, Snapshot: state.Snapshot},
 	).Get(ctx, &cloneResult); err != nil {
 		return fmt.Errorf("error executing clone activity: %w", err)
 	}
@@ -179,13 +179,22 @@ func generatePlanWorkflow(ctx workflow.Context, state *PlanState) error {
 		return fmt.Errorf("set plan phase to ready: %w", err)
 	}
 
-	planID := workflow.GetInfo(ctx).WorkflowExecution.ID
+	info := workflow.GetInfo(ctx)
+	planID := info.WorkflowExecution.ID
+
+	notifyWorkflowID := state.WorkflowID
+	notifyRunID := ""
+
+	if parent := info.ParentWorkflowExecution; parent != nil {
+		notifyWorkflowID = parent.ID
+		notifyRunID = parent.RunID
+	}
 
 	logger.Info("Notifying plan readiness")
 	if err := workflow.SignalExternalWorkflow(
 		ctx,
-		state.WorkflowID,
-		"",
+		notifyWorkflowID,
+		notifyRunID,
 		planReadySignalName(planID),
 		PlanReady{
 			Events:     planResult.Events,
