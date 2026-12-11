@@ -50,6 +50,7 @@ const (
 )
 
 const (
+	WorkflowNameDrift           = "DriftWorkflow"
 	PlanWorkflowGetPlanQuery    = activities.GetPlanQuery
 	StackWorkflowGetLockIDQuery = activities.GetLockIDQuery
 )

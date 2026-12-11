@@ -32,6 +32,7 @@ import (
 	"github.com/tofee-iac/tofee/pkg/tofee"
 	"github.com/tofee-iac/tofee/pkg/workflows"
 	temporal "github.com/zigflow/helpers"
+	"go.temporal.io/sdk/activity"
 	"go.temporal.io/sdk/contrib/sysinfo"
 	"go.temporal.io/sdk/worker"
 	"go.temporal.io/sdk/workflow"
@@ -95,24 +96,9 @@ func workerCmd(opts *workerCmdOpts, temporalOpts *temporal.TemporalOpts) func(cm
 			SysInfoProvider: sysinfo.SysInfoProvider(),
 		})
 
-		log.Debug().Msg("Registering workflows")
-		w.RegisterWorkflowWithOptions(workflows.StackWorkflow, workflow.RegisterOptions{
-			Name: workflows.WorkflowNameStack,
-		})
-		w.RegisterWorkflowWithOptions(workflows.PlanWorkflow, workflow.RegisterOptions{
-			Name: workflows.WorkflowNamePlan,
-		})
-
-		acts, err := activities.NewActivities(backend.Address, opts.TmpDir)
-		if err != nil {
-			return gh.FatalError{
-				Cause: err,
-				Msg:   "Unable to create activities",
-			}
+		if err := registerTemporalDependencies(w, backend, opts); err != nil {
+			return err
 		}
-
-		log.Debug().Msg("Registering activities")
-		w.RegisterActivity(acts)
 
 		if err := temporal.NewHealthCheck(
 			cmd.Context(),
@@ -160,4 +146,35 @@ func newWorkerCmd(temporalOpts *temporal.TemporalOpts) *cobra.Command {
 	)
 
 	return cmd
+}
+
+func registerTemporalDependencies(w worker.Worker, backend *state.StateBackend, opts *workerCmdOpts) error {
+	log.Debug().Msg("Registering workflows")
+	w.RegisterWorkflowWithOptions(workflows.DriftWorkflow, workflow.RegisterOptions{
+		Name: workflows.WorkflowNameDrift,
+	})
+	w.RegisterWorkflowWithOptions(workflows.PlanWorkflow, workflow.RegisterOptions{
+		Name: workflows.WorkflowNamePlan,
+	})
+	w.RegisterWorkflowWithOptions(workflows.StackWorkflow, workflow.RegisterOptions{
+		Name: workflows.WorkflowNameStack,
+	})
+
+	acts, err := activities.NewActivities(backend.Address, opts.TmpDir)
+	if err != nil {
+		return gh.FatalError{
+			Cause: err,
+			Msg:   "Unable to create activities",
+		}
+	}
+
+	log.Debug().Msg("Registering activities")
+	w.RegisterActivity(acts)
+
+	log.Debug().Msg("Registering notifcation activities")
+	w.RegisterActivityWithOptions(activities.NotifyNoop, activity.RegisterOptions{
+		Name: activities.NotifyActivityNoop.String(),
+	})
+
+	return nil
 }

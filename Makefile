@@ -19,3 +19,11 @@ else
 	@cruft check || cruft update --skip-apply-ask --refresh-private-variables
 endif
 .PHONY: cruft-update
+
+drift:
+	@temporal workflow execute \
+		--type DriftWorkflow \
+		--task-queue tofee \
+		--workflow-id drift-$(shell date +%s) \
+		--input '{"workspace":"default","mode":"notify","notifyTargets":["notify.noop"]}'
+.PHONY: drift
