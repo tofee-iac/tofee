@@ -17,13 +17,18 @@
 package activities
 
 import (
+	"archive/tar"
+	"bytes"
+	"compress/gzip"
 	"context"
 	_ "embed"
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"os"
 	"path/filepath"
+	"strings"
 
 	"go.temporal.io/sdk/activity"
 )
@@ -34,6 +39,7 @@ var backendOverride []byte
 type CloneInput struct {
 	DependencyLock []byte `json:"dependencyLock,omitempty"`
 	FilePath       string `json:"filePath"`
+	Snapshot       []byte `json:"snapshot,omitempty"`
 }
 
 type CloneResult struct {
@@ -55,6 +61,16 @@ func (a *Activities) Clone(ctx context.Context, input *CloneInput) (*CloneResult
 	}
 
 	result := &CloneResult{Dir: target}
+
+	if len(input.Snapshot) > 0 {
+		logger.Debug("Restoring configuration snapshot", "target", target)
+
+		if err := a.restoreSnapshot(ctx, target, input.Snapshot); err != nil {
+			return nil, fmt.Errorf("restore configuration snapshot: %w", err)
+		}
+
+		return result, nil
+	}
 
 	logger.Debug("Copying files to temp directory", "target", result.Dir, "source", input.FilePath)
 	if err := os.CopyFS(target, os.DirFS(input.FilePath)); err != nil {
@@ -153,4 +169,105 @@ func (a *Activities) backendOverridePath(dir string) (string, error) {
 		"cannot sort backend override after %q using a z prefix",
 		last,
 	)
+}
+
+func (a *Activities) restoreSnapshot(ctx context.Context, dir string, snapshot []byte) error {
+	logger := activity.GetLogger(ctx)
+
+	compressed, err := gzip.NewReader(bytes.NewReader(snapshot))
+	if err != nil {
+		return fmt.Errorf("open snapshot archive: %w", err)
+	}
+	defer func() {
+		if err := compressed.Close(); err != nil {
+			logger.Warn("Error closing compressor", "error", err)
+		}
+	}()
+
+	root, err := os.OpenRoot(dir)
+	if err != nil {
+		return fmt.Errorf("open snapshot directory: %w", err)
+	}
+	defer func() {
+		if err := root.Close(); err != nil {
+			logger.Warn("Error closing root", "error", err)
+		}
+	}()
+
+	archive := tar.NewReader(compressed)
+
+	for {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+
+		header, err := archive.Next()
+		if errors.Is(err, io.EOF) {
+			break
+		}
+		if err != nil {
+			return fmt.Errorf("read snapshot entry: %w", err)
+		}
+
+		if err := a.restoreSnapshotEntry(root, archive, header); err != nil {
+			return fmt.Errorf("restore %q: %w", header.Name, err)
+		}
+	}
+
+	const maxSnapshotTrailer = 1 << 20 // 1 MiB of trailing decompressed data.
+	_, err = io.CopyN(io.Discard, compressed, maxSnapshotTrailer+1)
+	if err == nil {
+		return fmt.Errorf("snapshot contains excessive trailing data")
+	}
+	if !errors.Is(err, io.EOF) {
+		return fmt.Errorf("verify snapshot archive: %w", err)
+	}
+
+	return nil
+}
+
+func (a *Activities) restoreSnapshotEntry(root *os.Root, archive *tar.Reader, header *tar.Header) error {
+	name, err := filepath.Localize(strings.TrimSuffix(header.Name, "/"))
+	if err != nil || !filepath.IsLocal(name) {
+		return fmt.Errorf("invalid snapshot path: %q", header.Name)
+	}
+
+	if err := root.MkdirAll(filepath.Dir(name), 0o700); err != nil {
+		return err
+	}
+
+	switch header.Typeflag {
+	case tar.TypeDir:
+		return root.MkdirAll(name, 0o700)
+
+	case tar.TypeReg:
+		file, err := root.OpenFile(
+			name,
+			os.O_CREATE|os.O_EXCL|os.O_WRONLY,
+			fs.FileMode(header.Mode&0o777).Perm(),
+		)
+		if err != nil {
+			return err
+		}
+
+		_, copyErr := io.Copy(file, archive)
+		closeErr := file.Close()
+
+		return errors.Join(copyErr, closeErr)
+
+	case tar.TypeSymlink:
+		link := filepath.FromSlash(header.Linkname)
+		target := filepath.Join(filepath.Dir(name), link)
+
+		if header.Linkname == "" ||
+			filepath.IsAbs(link) ||
+			!filepath.IsLocal(target) {
+			return fmt.Errorf("symlink points outside snapshot: %q", header.Linkname)
+		}
+
+		return root.Symlink(link, name)
+
+	default:
+		return fmt.Errorf("unsupported snapshot entry type: %d", header.Typeflag)
+	}
 }

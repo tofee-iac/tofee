@@ -451,8 +451,11 @@ func stackWorkflowApplyUpdateHandler(ctx workflow.Context, state *stackState, in
 		WaitForCancellation: true,
 	})
 
-	sourcePath := input.FilePath
 	var savedPlan *activities.GetPlanResult
+
+	cloneInput := activities.CloneInput{
+		FilePath: input.FilePath,
+	}
 
 	if input.PlanID != "" {
 		var err error
@@ -460,14 +463,10 @@ func stackWorkflowApplyUpdateHandler(ctx workflow.Context, state *stackState, in
 		if err != nil {
 			return nil, err
 		}
-		sourcePath = savedPlan.FilePath
-	}
 
-	cloneInput := activities.CloneInput{
-		FilePath: sourcePath,
-	}
-	if savedPlan != nil {
-		cloneInput.DependencyLock = savedPlan.DependencyLock
+		cloneInput = activities.CloneInput{
+			Snapshot: savedPlan.Snapshot,
+		}
 	}
 
 	logger.Info("Running clone activity")
@@ -479,23 +478,9 @@ func stackWorkflowApplyUpdateHandler(ctx workflow.Context, state *stackState, in
 
 	defer pruneCloneDirectory(ctx, cloneResult.Dir)
 
-	logger.Info("Running init activity")
-	if err := workflow.ExecuteActivity(ctx, a.Init, activities.InitInput{
-		Dir:         cloneResult.Dir,
-		OperationID: operationID,
-		WorkflowID:  workflowID,
-	}).Get(ctx, nil); err != nil {
-		logger.Error("Error executing init activity", "error", err)
+	snapshot, err := prepareStackWorkflowApply(ctx, savedPlan, cloneResult.Dir)
+	if err != nil {
 		return nil, err
-	}
-
-	logger.Info("Running snapshot activity")
-	var snapshot []byte
-	if err := workflow.ExecuteActivity(ctx, a.Snapshot, activities.SnapshotInput{
-		Dir: cloneResult.Dir,
-	}).Get(ctx, &snapshot); err != nil {
-		logger.Error("Error executing snapshot activity", "error", err)
-		return nil, fmt.Errorf("error snapshotting configuration: %w", err)
 	}
 
 	logger.Info("Running apply activity")
@@ -548,11 +533,51 @@ func getStackWorkflowApplyPlan(ctx workflow.Context, state *stackState, planID s
 	if savedPlan.RevisionID == nil || state.RevisionID == nil || savedPlan.RevisionID.Compare(*state.RevisionID) != 0 {
 		return nil, fmt.Errorf("plan is stale")
 	}
-	if savedPlan.FilePath == "" {
-		return nil, fmt.Errorf("plan configuration source is missing")
+	if len(savedPlan.Snapshot) == 0 {
+		return nil, temporal.NewNonRetryableApplicationError(
+			"Plan configuration snapshot is missing. Generate a new plan.",
+			tofee.TypeInvalidPlan,
+			nil,
+		)
 	}
 
 	return savedPlan, nil
+}
+
+func prepareStackWorkflowApply(
+	ctx workflow.Context,
+	savedPlan *activities.GetPlanResult,
+	dir string,
+) ([]byte, error) {
+	logger := workflow.GetLogger(ctx)
+
+	logger.Info("Running init activity")
+	if err := workflow.ExecuteActivity(ctx, a.Init, activities.InitInput{
+		Dir:         dir,
+		OperationID: workflow.GetCurrentUpdateInfo(ctx).ID,
+		WorkflowID:  workflow.GetInfo(ctx).WorkflowExecution.ID,
+	}).Get(ctx, nil); err != nil {
+		logger.Error("Error executing init activity", "error", err)
+		return nil, err
+	}
+
+	if savedPlan != nil {
+		return savedPlan.Snapshot, nil
+	}
+
+	logger.Info("Running snapshot activity")
+
+	var snapshot []byte
+	if err := workflow.ExecuteActivity(
+		ctx,
+		a.Snapshot,
+		activities.SnapshotInput{Dir: dir},
+	).Get(ctx, &snapshot); err != nil {
+		logger.Error("Error executing snapshot activity", "error", err)
+		return nil, fmt.Errorf("error snapshotting configuration: %w", err)
+	}
+
+	return snapshot, nil
 }
 
 func finishStackWorkflowApply(ctx workflow.Context, state *stackState, succeeded bool) error {

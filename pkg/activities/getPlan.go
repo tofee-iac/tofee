@@ -47,6 +47,7 @@ type GetPlanResult struct {
 	Plan           []byte     `json:"plan,omitempty"`
 	PlanFile       string     `json:"planFile,omitempty"`
 	RevisionID     *uuid.UUID `json:"revisionId"`
+	Snapshot       []byte     `json:"snapshot,omitempty"`
 	WorkflowID     string     `json:"workflowId"`
 }
 

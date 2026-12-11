@@ -147,6 +147,16 @@ func generatePlanWorkflow(ctx workflow.Context, state *PlanState) error {
 		return fmt.Errorf("error executing init activity: %w", err)
 	}
 
+	logger.Info("Running snapshot activity")
+	var snapshot []byte
+	if err := workflow.ExecuteActivity(
+		ctx,
+		a.Snapshot,
+		activities.SnapshotInput{Dir: cloneResult.Dir},
+	).Get(ctx, &snapshot); err != nil {
+		return fmt.Errorf("error snapshotting plan configuration: %w", err)
+	}
+
 	logger.Info("Running plan activity")
 	var planResult *activities.PlanResult
 	if err := workflow.ExecuteActivity(
@@ -168,6 +178,7 @@ func generatePlanWorkflow(ctx workflow.Context, state *PlanState) error {
 	state.Plan = planResult.Plan
 	state.DependencyLock = planResult.DependencyLock
 	state.IsReady = true
+	state.Snapshot = snapshot
 
 	if err := tofee.UpdatePhase(ctx, tofee.PhaseReady); err != nil {
 		return fmt.Errorf("set plan phase to ready: %w", err)

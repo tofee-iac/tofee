@@ -31,6 +31,7 @@ var (
 )
 
 const (
+	WorkflowNameDrift = "DriftWorkflow"
 	WorkflowNamePlan  = "PlanWorkflow"
 	WorkflowNameStack = "StackWorkflow"
 )
@@ -50,7 +51,6 @@ const (
 )
 
 const (
-	WorkflowNameDrift           = "DriftWorkflow"
 	PlanWorkflowGetPlanQuery    = activities.GetPlanQuery
 	StackWorkflowGetLockIDQuery = activities.GetLockIDQuery
 )

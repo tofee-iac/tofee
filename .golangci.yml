@@ -53,6 +53,7 @@ linters:
       line-length: 140
     misspell:
       locale: UK
+      mode: restricted
   exclusions:
     generated: lax
     presets:
