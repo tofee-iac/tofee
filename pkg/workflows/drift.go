@@ -17,12 +17,15 @@
 package workflows
 
 import (
+	"errors"
 	"fmt"
 	"slices"
 	"strings"
 	"time"
 
 	"github.com/tofee-iac/tofee/pkg/activities"
+	"github.com/tofee-iac/tofee/pkg/tofee"
+	"github.com/tofee-iac/tofee/pkg/tofu"
 	"github.com/tofee-iac/tofee/pkg/utils"
 	"go.temporal.io/sdk/temporal"
 	"go.temporal.io/sdk/workflow"
@@ -36,7 +39,7 @@ const (
 )
 
 type DriftPolicy struct {
-	CommonInput
+	tofee.CommonInput
 
 	AlertDestinations []string  `json:"alertDestinations,omitempty"`
 	Schedule          string    `json:"schedule"`
@@ -72,8 +75,180 @@ func (p *DriftPolicy) Validate() error {
 	return nil
 }
 
-func DriftWorkflow(ctx workflow.Context, policy *DriftPolicy) error {
-	return nil
+type DriftWorkspace struct {
+	RunID  string       `json:"runId"`
+	Policy *DriftPolicy `json:"policy"`
+}
+
+type DriftResult struct {
+	PlanID     string `json:"planId,omitempty"`
+	Drifted    bool   `json:"drifted"`
+	HasChanges bool   `json:"hasChanges"`
+	Fixed      bool   `json:"fixed"`
+	Skipped    string `json:"skipped,omitempty"`
+}
+
+type DriftUpdateTarget struct {
+	WorkflowID string `json:"workflowId"`
+	RunID      string `json:"runId"`
+	UpdateID   string `json:"updateId"`
+}
+
+func DriftWorkflow(ctx workflow.Context, workflowID string) (*DriftResult, error) {
+	info := workflow.GetInfo(ctx)
+	runID := info.WorkflowExecution.RunID
+
+	ctx = workflow.WithActivityOptions(ctx, workflow.ActivityOptions{
+		StartToCloseTimeout: 24 * time.Hour,
+		HeartbeatTimeout:    time.Minute,
+		RetryPolicy:         &temporal.RetryPolicy{MaximumAttempts: tofee.DefaultMaxAttempts},
+		WaitForCancellation: true,
+	})
+
+	var workspace *DriftWorkspace
+	if err := workflow.ExecuteActivity(
+		ctx, ActivityDriftReadWorkspace, workflowID,
+	).Get(ctx, &workspace); err != nil {
+		return nil, fmt.Errorf("read drift workspace: %w", err)
+	}
+
+	if workspace == nil || workspace.Policy == nil {
+		return &DriftResult{Skipped: "Workspace unavailable or drift disabled"}, nil
+	}
+
+	policy := workspace.Policy
+	if err := policy.Validate(); err != nil {
+		return nil, err
+	}
+
+	updateID := fmt.Sprintf("%s:plan", runID)
+
+	target := DriftUpdateTarget{
+		WorkflowID: workflowID,
+		RunID:      workspace.RunID,
+		UpdateID:   updateID,
+	}
+
+	var plan *PlanResult
+	if err := workflow.ExecuteActivity(ctx, ActivityDriftPlan, target, PlanInput{
+		CommonInput: policy.CommonInput,
+	}).Get(ctx, &plan); err != nil {
+		return nil, fmt.Errorf("plan drift check: %w", err)
+	}
+
+	result := &DriftResult{
+		HasChanges: plan.HasChanges,
+		Drifted: slices.ContainsFunc(plan.Events, func(event tofu.UIEvent) bool {
+			return event.Type == "resource_drift"
+		}),
+	}
+	if plan.HasChanges {
+		result.PlanID = plan.WorkflowID
+	}
+
+	if !result.Drifted {
+		return result, nil
+	}
+
+	if policy.Mode == DriftModeFix && result.HasChanges {
+		target.UpdateID = fmt.Sprintf("%s:apply", runID)
+
+		var applied *ApplyResult
+		if err := workflow.ExecuteActivity(
+			ctx,
+			ActivityDriftApply,
+			target,
+			ApplyInput{
+				CommonInput:        policy.CommonInput,
+				PlanID:             plan.WorkflowID,
+				DriftPolicyVersion: policy.Version,
+			},
+		).Get(ctx, &applied); err != nil {
+			if driftPolicyChanged(err) {
+				result.Skipped = "Drift policy changed before remediation"
+				return result, nil
+			}
+
+			return nil, fmt.Errorf("apply drift remediation: %w", err)
+		}
+
+		result.Fixed = true
+	}
+
+	if err := publishDriftAlerts(ctx, policy, workflowID, plan, result); err != nil {
+		return nil, err
+	}
+
+	return result, nil
+}
+
+func driftPolicyChanged(err error) bool {
+	for current := err; current != nil; current = errors.Unwrap(current) {
+		if appErr, ok := current.(*temporal.ApplicationError); ok &&
+			appErr.Type() == TypeDriftPolicyChanged {
+			return true
+		}
+	}
+
+	return false
+}
+
+func publishDriftAlerts(
+	ctx workflow.Context,
+	policy *DriftPolicy,
+	workflowID string,
+	plan *PlanResult,
+	result *DriftResult,
+) error {
+	info := workflow.GetInfo(ctx)
+	runID := info.WorkflowExecution.RunID
+
+	alertType := tofee.DriftAlertDetected
+	if result.Fixed {
+		alertType = tofee.DriftAlertFixed
+	}
+
+	alert := tofee.DriftAlert{
+		ID:            fmt.Sprintf("%s:%s", runID, alertType),
+		Type:          alertType,
+		Time:          workflow.Now(ctx),
+		WorkflowID:    workflowID,
+		PlanID:        result.PlanID,
+		PolicyVersion: policy.Version,
+		HasChanges:    result.HasChanges,
+	}
+
+	for _, event := range plan.Events {
+		if event.Type == "change_summary" && event.Changes != nil {
+			alert.Added = event.Changes.Add
+			alert.Changed = event.Changes.Change
+			alert.Removed = event.Changes.Remove
+		}
+	}
+
+	ctx = workflow.WithActivityOptions(ctx, workflow.ActivityOptions{
+		StartToCloseTimeout: time.Minute,
+		RetryPolicy:         policy.RetryPolicy(),
+		WaitForCancellation: true,
+	})
+
+	futures := make([]workflow.Future, 0, len(policy.AlertDestinations))
+	for _, destination := range policy.AlertDestinations {
+		futures = append(futures, workflow.ExecuteActivity(ctx, destination, alert))
+	}
+
+	var errs []error
+	for i, future := range futures {
+		if err := future.Get(ctx, nil); err != nil {
+			errs = append(errs, fmt.Errorf(
+				"deliver drift alert to %q: %w",
+				policy.AlertDestinations[i],
+				err,
+			))
+		}
+	}
+
+	return errors.Join(errs...)
 }
 
 func registerStackWorkflowDriftListeners(ctx workflow.Context, state *stackState) error {
@@ -147,10 +322,10 @@ func updateStackDriftSchedule(ctx workflow.Context, policy *DriftPolicy) error {
 	ctx = workflow.WithActivityOptions(ctx, workflow.ActivityOptions{
 		StartToCloseTimeout: time.Minute,
 		RetryPolicy: &temporal.RetryPolicy{
-			InitialInterval:    DefaultRetryInterval,
-			BackoffCoefficient: DefaultRetryBackoff,
-			MaximumInterval:    DefaultRetryMaxInterval,
-			MaximumAttempts:    DefaultMaxAttempts,
+			InitialInterval:    tofee.DefaultRetryInterval,
+			BackoffCoefficient: tofee.DefaultRetryBackoff,
+			MaximumInterval:    tofee.DefaultRetryMaxInterval,
+			MaximumAttempts:    tofee.DefaultMaxAttempts,
 		},
 		WaitForCancellation: true,
 	})

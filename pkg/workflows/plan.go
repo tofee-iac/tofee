@@ -39,7 +39,7 @@ type PlanState struct {
 const PlanWorkflowInvalidateSignal = "invalidatePlan"
 
 type PlanInput struct {
-	CommonInput
+	tofee.CommonInput
 
 	Destroy bool `json:"destroy,omitempty"`
 }
@@ -63,7 +63,7 @@ func PlanWorkflow(ctx workflow.Context, state *PlanState) error {
 
 	timeout := state.Timeout
 	if timeout == 0 {
-		timeout = DefaultActivityTimeout
+		timeout = tofee.DefaultActivityTimeout
 	}
 
 	retryPolicy := state.RetryPolicy

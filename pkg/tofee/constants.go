@@ -16,6 +16,8 @@
 
 package tofee
 
+import "time"
+
 const (
 	ErrUnableToCreateClient = "Unable to create client"
 )
@@ -31,4 +33,12 @@ const (
 	TypePlanNotFound    = "PlanNotFound"
 	TypePlanNotReady    = "PlanNotReady"
 	TypePlanUnavailable = "PlanUnavailable"
+)
+
+const (
+	DefaultActivityTimeout        = time.Hour
+	DefaultMaxAttempts      int32 = 5
+	DefaultRetryInterval          = time.Second
+	DefaultRetryMaxInterval       = time.Minute
+	DefaultRetryBackoff           = 2.0
 )

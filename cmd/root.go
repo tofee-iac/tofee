@@ -32,7 +32,6 @@ import (
 	tmprl "github.com/tofee-iac/tofee/pkg/temporal"
 	"github.com/tofee-iac/tofee/pkg/tofee"
 	"github.com/tofee-iac/tofee/pkg/tofu"
-	"github.com/tofee-iac/tofee/pkg/workflows"
 	temporal "github.com/zigflow/helpers"
 	"github.com/zigflow/zigflow/pkg/codec"
 	"gopkg.in/natefinch/lumberjack.v2"
@@ -41,7 +40,7 @@ import (
 var loggingToFile bool
 
 type commonOpts struct {
-	workflows.CommonInput
+	tofee.CommonInput
 
 	Output string
 }
@@ -65,7 +64,7 @@ func (c *commonOpts) addFlags(cmd *cobra.Command) {
 		viper.GetString("file_path"), "Path to Terraform files",
 	)
 
-	viper.SetDefault("max_attempts", workflows.DefaultMaxAttempts)
+	viper.SetDefault("max_attempts", tofee.DefaultMaxAttempts)
 	cmd.Flags().Int32Var(
 		&c.MaxAttempts, "max-attempts",
 		viper.GetInt32("max_attempts"), "Maximum attempts including the initial attempt; 1 disables retries",
@@ -80,25 +79,25 @@ func (c *commonOpts) addFlags(cmd *cobra.Command) {
 		),
 	)
 
-	viper.SetDefault("retry_backoff", workflows.DefaultRetryBackoff)
+	viper.SetDefault("retry_backoff", tofee.DefaultRetryBackoff)
 	cmd.Flags().Float64Var(
 		&c.RetryBackoff, "retry-backoff",
 		viper.GetFloat64("retry_backoff"), "Retry delay multiplier; must be at least 1",
 	)
 
-	viper.SetDefault("retry_interval", workflows.DefaultRetryInterval)
+	viper.SetDefault("retry_interval", tofee.DefaultRetryInterval)
 	cmd.Flags().DurationVar(
 		&c.RetryInterval, "retry-interval",
 		viper.GetDuration("retry_interval"), "Initial delay before retrying a failed execution",
 	)
 
-	viper.SetDefault("retry_max_interval", workflows.DefaultRetryMaxInterval)
+	viper.SetDefault("retry_max_interval", tofee.DefaultRetryMaxInterval)
 	cmd.Flags().DurationVar(
 		&c.RetryMaxInterval, "retry-max-interval",
 		viper.GetDuration("retry_max_interval"), "Maximum delay between execution attempts",
 	)
 
-	viper.SetDefault("timeout", workflows.DefaultActivityTimeout)
+	viper.SetDefault("timeout", tofee.DefaultActivityTimeout)
 	cmd.Flags().DurationVar(
 		&c.Timeout, "timeout",
 		viper.GetDuration("timeout"), "Maximum duration of each execution attempt, for example 30m or 2h",
@@ -172,7 +171,7 @@ func (c *commonOpts) renderResult(cmd *cobra.Command, result *tofu.UIResult, ope
 	return nil
 }
 
-func (c *commonOpts) workflowInput() workflows.CommonInput {
+func (c *commonOpts) workflowInput() tofee.CommonInput {
 	return c.CommonInput
 }
 

@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 
-package workflows
+package tofee
 
 import (
 	"fmt"

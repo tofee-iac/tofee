@@ -74,10 +74,11 @@ type UnlockResult struct {
 }
 
 type ApplyInput struct {
-	CommonInput
+	tofee.CommonInput
 
-	Destroy bool   `json:"destroy,omitempty"`
-	PlanID  string `json:"planId"`
+	Destroy            bool   `json:"destroy,omitempty"`
+	DriftPolicyVersion string `json:"driftPolicyVersion,omitempty"`
+	PlanID             string `json:"planId"`
 }
 
 type ApplyResult struct {
@@ -450,7 +451,7 @@ func stackWorkflowApplyUpdateHandler(ctx workflow.Context, state *stackState, in
 
 	timeout := input.Timeout
 	if timeout == 0 {
-		timeout = DefaultActivityTimeout
+		timeout = tofee.DefaultActivityTimeout
 	}
 
 	ctx = workflow.WithActivityOptions(ctx, workflow.ActivityOptions{

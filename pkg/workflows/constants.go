@@ -71,9 +71,9 @@ const retainedProgressEvents = 100
 const streamTTL = 15 * time.Minute
 
 const (
-	DefaultActivityTimeout        = time.Hour
-	DefaultMaxAttempts      int32 = 5
-	DefaultRetryInterval          = time.Second
-	DefaultRetryMaxInterval       = time.Minute
-	DefaultRetryBackoff           = 2.0
+	ActivityDriftReadWorkspace = "DriftReadWorkspace"
+	ActivityDriftPlan          = "DriftPlan"
+	ActivityDriftApply         = "DriftApply"
+
+	TypeDriftPolicyChanged = "DriftPolicyChanged"
 )
