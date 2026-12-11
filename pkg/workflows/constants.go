@@ -76,3 +76,8 @@ const (
 	DefaultRetryMaxInterval       = time.Minute
 	DefaultRetryBackoff           = 2.0
 )
+
+const (
+	PlanModeApply   = "apply"
+	PlanModeDestroy = "destroy"
+)

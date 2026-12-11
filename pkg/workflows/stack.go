@@ -699,9 +699,9 @@ func stackWorkflowPlanUpdateHandler(ctx workflow.Context, state *stackState, inp
 		return nil, fmt.Errorf("error creating plan id: %w", err)
 	}
 
-	mode := "apply"
+	mode := PlanModeApply
 	if input.Destroy {
-		mode = "destroy"
+		mode = PlanModeDestroy
 	}
 
 	workflowID := workflow.GetInfo(ctx).WorkflowExecution.ID
