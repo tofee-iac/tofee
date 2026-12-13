@@ -30,6 +30,8 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/tofee-iac/tofee/pkg/tofu"
+
 	"go.temporal.io/sdk/activity"
 )
 
@@ -79,7 +81,7 @@ func (a *Activities) Clone(ctx context.Context, input *CloneInput) (*CloneResult
 	}
 
 	if len(input.DependencyLock) > 0 {
-		lockPath := filepath.Join(target, ".terraform.lock.hcl")
+		lockPath := filepath.Join(target, tofu.DependencyLockFile)
 
 		if err := os.WriteFile(lockPath, input.DependencyLock, 0o600); err != nil {
 			return nil, fmt.Errorf("error restoring dependency lock file: %w", err)
@@ -87,13 +89,13 @@ func (a *Activities) Clone(ctx context.Context, input *CloneInput) (*CloneResult
 	}
 
 	logger.Debug("Removing .terraform directory")
-	tfDir := filepath.Join(target, ".terraform")
+	tfDir := filepath.Join(target, tofu.DataDirectory)
 	if err := os.RemoveAll(tfDir); err != nil {
 		return nil, fmt.Errorf("error remving .terraform directory: %w", err)
 	}
 
 	logger.Debug("Removing any terraform state files")
-	tfStateFiles := filepath.Join(target, "terraform.tfstate*")
+	tfStateFiles := filepath.Join(target, tofu.StateFile+"*")
 	if err := a.deleteMatchingFiles(tfStateFiles); err != nil {
 		return nil, fmt.Errorf("error deleting .terraform state files: %w", err)
 	}

@@ -87,7 +87,7 @@ func (a *Activities) Plan(ctx context.Context, input *PlanInput) (*PlanResult, e
 	}
 
 	dependencyLock, err := os.ReadFile(
-		filepath.Join(input.Dir, ".terraform.lock.hcl"),
+		filepath.Join(input.Dir, tofu.DependencyLockFile),
 	)
 	if err != nil {
 		return nil, fmt.Errorf("error reading plan dependency lock file: %w", err)

@@ -98,7 +98,7 @@ func (r *UIResult) renderFailure(writer io.Writer) error {
 
 	hasResourceResults := slices.ContainsFunc(r.Events, func(event UIEvent) bool {
 		return event.Hook != nil &&
-			(event.Type == eventApplyComplete || event.Type == eventApplyErrored)
+			(event.Type == MessageApplyComplete || event.Type == MessageApplyErrored)
 	})
 
 	if (r.Operation == OperationApply || r.Operation == OperationDestroy) &&
@@ -125,11 +125,11 @@ func (r *UIResult) renderTable(writer io.Writer) error {
 	var applying bool
 
 	for _, event := range r.Events {
-		if event.Type == "change_summary" && event.Changes != nil {
+		if event.Type == MessageChangeSummary && event.Changes != nil {
 			summary = event.Changes
 		}
 
-		if event.Type == eventApplyComplete || event.Type == eventApplyErrored {
+		if event.Type == MessageApplyComplete || event.Type == MessageApplyErrored {
 			applying = true
 		}
 	}
@@ -173,21 +173,21 @@ func (e UIEvents) resourceTable(applying bool) []byte {
 		var status string
 
 		switch event.Type {
-		case "planned_change":
+		case MessagePlannedChange:
 			if applying {
 				continue
 			}
 			change = event.Change
 
-		case eventApplyComplete, eventApplyErrored:
+		case MessageApplyComplete, MessageApplyErrored:
 			if !applying {
 				continue
 			}
 
 			change = event.Hook
-			status = "complete"
-			if event.Type == eventApplyErrored {
-				status = "failed"
+			status = StatusComplete
+			if event.Type == MessageApplyErrored {
+				status = StatusFailed
 			}
 
 		default:
@@ -239,7 +239,7 @@ func (e UIEvents) appendOutputsTable(data []byte, applying bool) ([]byte, error)
 	var outputs map[string]uiOutputValue
 
 	for _, event := range e {
-		if event.Type != "outputs" || len(event.Outputs) == 0 {
+		if event.Type != MessageOutputs || len(event.Outputs) == 0 {
 			continue
 		}
 

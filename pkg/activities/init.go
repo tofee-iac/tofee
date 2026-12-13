@@ -55,7 +55,7 @@ func (a *Activities) Init(ctx context.Context, input *InitInput) error {
 		}
 
 		return tofee.NewOperationFailureError(
-			"init",
+			tofu.OperationInit,
 			tofee.TypeInitFailed,
 			nil,
 			message,

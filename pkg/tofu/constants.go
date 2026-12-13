@@ -29,10 +29,52 @@ const (
 	OperationDestroy = "destroy"
 )
 
+// OpenTofu's JSON UI message names are defined in its internal/command/views/json
+// package, which cannot be imported here. Keep these values aligned with it.
 const (
-	eventApplyComplete = "apply_complete"
-	eventApplyErrored  = "apply_errored"
+	MessageDiagnostic    = "diagnostic"
+	MessagePlannedChange = "planned_change"
+	MessageChangeSummary = "change_summary"
+	MessageOutputs       = "outputs"
+	MessageApplyComplete = "apply_complete"
+	MessageApplyErrored  = "apply_errored"
 )
+
+// Diagnostic severities and change actions match OpenTofu's
+// internal/command/jsonentities package.
+const (
+	DiagnosticSeverityUnknown = "unknown"
+	DiagnosticSeverityError   = "error"
+	DiagnosticSeverityWarning = "warning"
+)
+
+const (
+	ActionNoOp = "noop"
+)
+
+const ResourceModeManaged = "managed"
+
+const (
+	StatusSucceeded = "succeeded"
+	StatusFailed    = "failed"
+	StatusComplete  = "complete"
+)
+
+const (
+	PlanFile           = "plan"
+	AppliedPlanFile    = "tofee.tfplan"
+	DependencyLockFile = ".terraform.lock.hcl"
+	DataDirectory      = ".terraform"
+	StateFile          = "terraform.tfstate"
+	StateLockFile      = ".terraform.tfstate.lock.info"
+	ErroredStateFile   = "errored.tfstate"
+)
+
+// ExitCodeChanges is returned by plan -detailed-exitcode when changes are present.
+const ExitCodeChanges = 2
+
+// StateFormatVersion is the raw state format supported by HasManagedResources.
+const StateFormatVersion = 4
 
 var OutputTypes = []UIOutput{
 	OutputTable,

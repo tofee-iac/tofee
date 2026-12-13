@@ -128,7 +128,7 @@ func diagnosticMessage(events tofu.UIEvents) string {
 	var messages []string
 
 	for _, event := range events {
-		if event.Type != "diagnostic" {
+		if event.Type != tofu.MessageDiagnostic {
 			continue
 		}
 
@@ -141,7 +141,7 @@ func diagnosticMessage(events tofu.UIEvents) string {
 		if err := json.Unmarshal(event.Diagnostic, &diagnostic); err != nil {
 			continue
 		}
-		if diagnostic.Severity != "error" {
+		if diagnostic.Severity != tofu.DiagnosticSeverityError {
 			continue
 		}
 

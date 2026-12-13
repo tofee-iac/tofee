@@ -39,14 +39,14 @@ func (d *DriftData) SetChanges(events tofu.UIEvents) error {
 	d.OutputChanges = make(map[string]string)
 
 	for _, event := range events {
-		if event.Type == "planned_change" && event.Change != nil {
+		if event.Type == tofu.MessagePlannedChange && event.Change != nil {
 			change := event.Change
-			if change.Action != "" && change.Action != "noop" {
+			if change.Action != "" && change.Action != tofu.ActionNoOp {
 				d.ResourceChanges[change.Resource.Address] = change.Action
 			}
 		}
 
-		if event.Type == "outputs" && len(event.Outputs) > 0 {
+		if event.Type == tofu.MessageOutputs && len(event.Outputs) > 0 {
 			var outputs map[string]struct {
 				Action string `json:"action"`
 			}
@@ -55,7 +55,7 @@ func (d *DriftData) SetChanges(events tofu.UIEvents) error {
 			}
 
 			for name, output := range outputs {
-				if output.Action != "" && output.Action != "noop" {
+				if output.Action != "" && output.Action != tofu.ActionNoOp {
 					d.OutputChanges[name] = output.Action
 				}
 			}

@@ -32,8 +32,6 @@ import (
 
 const GetPlanQuery = "getPlan"
 
-const PlanFile = "plan"
-
 type GetPlanInput struct {
 	PlanID string `json:"planId"`
 }

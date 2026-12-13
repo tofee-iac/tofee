@@ -162,11 +162,11 @@ func (c *commonOpts) preRunE(cmd *cobra.Command, args []string) error {
 }
 
 func (c *commonOpts) renderResult(cmd *cobra.Command, result *tofu.UIResult, operationErr error) error {
-	result.Status = "succeeded"
+	result.Status = tofu.StatusSucceeded
 
 	if operationErr != nil {
 		log.Error().Err(operationErr).Str("operation", result.Operation).Str("planId", result.PlanID).Msg("Operation failed")
-		result.Status = "failed"
+		result.Status = tofu.StatusFailed
 		result.Error = tofee.OperationUIError(operationErr)
 
 		events, err := tofee.OperationFailureEvents(operationErr)

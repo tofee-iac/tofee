@@ -28,6 +28,8 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+
+	"github.com/tofee-iac/tofee/pkg/tofu"
 )
 
 type SnapshotInput struct {
@@ -87,20 +89,20 @@ func (a *Activities) Snapshot(ctx context.Context, input *SnapshotInput) ([]byte
 func (a *Activities) excludeSnapshotEntry(name string, entry fs.DirEntry) bool {
 	if entry.IsDir() {
 		switch entry.Name() {
-		case ".terraform", ".git", ".tofee":
+		case tofu.DataDirectory, ".git", ".tofee":
 			return true
 		}
 
 		return false
 	}
 
-	if strings.HasPrefix(entry.Name(), "terraform.tfstate") ||
-		entry.Name() == ".terraform.tfstate.lock.info" ||
-		entry.Name() == "errored.tfstate" {
+	if strings.HasPrefix(entry.Name(), tofu.StateFile) ||
+		entry.Name() == tofu.StateLockFile ||
+		entry.Name() == tofu.ErroredStateFile {
 		return true
 	}
 
-	return name == PlanFile
+	return name == tofu.PlanFile
 }
 
 func (a *Activities) writeSnapshotEntry(archive *tar.Writer, path, name string, entry fs.DirEntry) error {

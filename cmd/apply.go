@@ -197,7 +197,7 @@ func ensurePlan(
 		return "", opts.renderResult(cmd, preview, nil)
 	}
 
-	preview.Status = "succeeded"
+	preview.Status = tofu.StatusSucceeded
 	if err := preview.Render(
 		cmd.ErrOrStderr(),
 		tofu.OutputTable,

@@ -91,7 +91,7 @@ func (t *Tofu) Init(ctx context.Context, workspaceName, workingDir string, stdou
 		stdout,
 		stderr,
 		"-chdir", workingDir,
-		"init",
+		OperationInit,
 		"-no-color", //nolint:misspell // OpenTofu flag spelling.
 	)
 	if err != nil {
@@ -107,7 +107,7 @@ func (t *Tofu) Plan(
 	destroy bool,
 	stdout, stderr io.Writer,
 ) (*PlanResult, error) {
-	planFile := filepath.Join(outDir, "plan")
+	planFile := filepath.Join(outDir, PlanFile)
 
 	args := []string{
 		"-chdir", workingDir,
@@ -130,7 +130,7 @@ func (t *Tofu) Plan(
 	)
 	hasChanges := false
 	if exitErr, ok := errors.AsType[*exec.ExitError](runErr); ok &&
-		exitErr.ExitCode() == 2 {
+		exitErr.ExitCode() == ExitCodeChanges {
 		hasChanges = true
 		runErr = nil
 	}
@@ -254,6 +254,7 @@ func (t *Tofu) tofuCmd(ctx context.Context, workspaceName string, stdout, stderr
 
 	cmd.Env = append(
 		cmd.Env,
+		fmt.Sprintf("TF_DATA_DIR=%s", DataDirectory),
 		"TF_HTTP_UPDATE_METHOD=POST",
 		fmt.Sprintf("TF_HTTP_ADDRESS=%s", backendURL),
 		"TF_HTTP_LOCK_METHOD=LOCK",
@@ -306,12 +307,12 @@ func HasManagedResources(data []byte) (bool, error) {
 			return false, fmt.Errorf("decode state: %w", err)
 		}
 
-		if state.Version != 4 {
+		if state.Version != StateFormatVersion {
 			return false, fmt.Errorf("unsupported state version: %d", state.Version)
 		}
 
 		for _, resource := range state.Resources {
-			if resource.Mode == "managed" && len(resource.Instances) > 0 {
+			if resource.Mode == ResourceModeManaged && len(resource.Instances) > 0 {
 				return true, nil
 			}
 		}
@@ -328,7 +329,7 @@ func Version(ctx context.Context) (string, error) {
 
 func classifyApplyFailure(events UIEvents, cause error) error {
 	for _, event := range events {
-		if event.Type != "diagnostic" {
+		if event.Type != MessageDiagnostic {
 			continue
 		}
 
@@ -340,7 +341,7 @@ func classifyApplyFailure(events UIEvents, cause error) error {
 		if err := json.Unmarshal(event.Diagnostic, &diagnostic); err != nil {
 			continue
 		}
-		if diagnostic.Severity != "error" {
+		if diagnostic.Severity != DiagnosticSeverityError {
 			continue
 		}
 
@@ -359,7 +360,7 @@ func classifyUnlockFailure(events UIEvents, cause error) error {
 	var messages []string
 
 	for _, event := range events {
-		if event.Type != "diagnostic" {
+		if event.Type != MessageDiagnostic {
 			continue
 		}
 
@@ -373,7 +374,7 @@ func classifyUnlockFailure(events UIEvents, cause error) error {
 			continue
 		}
 
-		if diagnostic.Severity != "error" {
+		if diagnostic.Severity != DiagnosticSeverityError {
 			continue
 		}
 
