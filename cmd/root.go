@@ -38,7 +38,7 @@ import (
 	"gopkg.in/natefinch/lumberjack.v2"
 )
 
-var loggingToFile bool
+var logFilePath string
 
 type commonOpts struct {
 	workflows.CommonInput
@@ -283,7 +283,7 @@ func newRootCmd() (cmd *cobra.Command, closeLogger func() error) {
 					Compress:   true,
 				}
 				logWriterClose = writer.Close
-				loggingToFile = true
+				logFilePath = writer.Filename
 
 				log.Logger = zerolog.New(writer).With().Timestamp().Logger()
 			}
@@ -342,13 +342,18 @@ func Execute() {
 	rootCmd, closeLogger := newRootCmd()
 
 	err := rootCmd.Execute()
-	if err != nil && loggingToFile {
+	if err != nil && logFilePath != "" {
 		message := err.Error()
 		if fatalErr, ok := errors.AsType[gh.FatalError](err); ok && fatalErr.Msg != "" {
 			message = fatalErr.Msg
 		}
 
-		_, _ = fmt.Fprintf(rootCmd.ErrOrStderr(), "Error: %s\n", message)
+		_, _ = fmt.Fprintf(
+			rootCmd.ErrOrStderr(),
+			"Error: %s\nSee log for details: %s\n",
+			message,
+			logFilePath,
+		)
 	}
 
 	exitCode := gh.HandleFatalError(err)
