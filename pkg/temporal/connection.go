@@ -17,12 +17,15 @@
 package temporal
 
 import (
+	"fmt"
+
 	gh "github.com/mrsimonemms/golang-helpers"
 	"github.com/rs/zerolog/log"
 	"github.com/spf13/cobra"
 	"github.com/tofee-iac/tofee/pkg/tofee"
 	temporal "github.com/zigflow/helpers"
 	"github.com/zigflow/zigflow/pkg/codec"
+	"github.com/zigflow/zigflow/pkg/externalstorage"
 	"go.temporal.io/sdk/client"
 )
 
@@ -32,6 +35,18 @@ const (
 	KeyConvertData          = "convert-data"
 	KeyConverterFailureData = "convert-failure-data"
 	KeyConverterKeyPath     = "converter-key-path"
+
+	KeyExternalStorage                     = "external-storage"
+	KeyExternalStoragePayloadSizeThreshold = "external-storage-payload-size-threshold"
+	KeyExternalStorageS3Bucket             = "external-storage-s3-bucket"
+	KeyExternalStorageS3Region             = "external-storage-s3-region"
+	KeyExternalStorageS3DriverName         = "external-storage-s3-driver-name"
+	KeyExternalStorageS3MaxPayloadSize     = "external-storage-s3-max-payload-size"
+	KeyExternalStorageS3Endpoint           = "external-storage-s3-endpoint"
+	KeyExternalStorageS3UsePathStyle       = "external-storage-s3-use-path-style"
+	KeyExternalStorageS3AccessKeyID        = "external-storage-s3-access-key-id"
+	KeyExternalStorageS3SecretAccessKey    = "external-storage-s3-secret-access-key"
+	KeyExternalStorageS3SessionToken       = "external-storage-s3-session-token"
 )
 
 func parseDataConverter(cmd *cobra.Command) ([]temporal.Option, error) {
@@ -76,6 +91,87 @@ func parseDataConverter(cmd *cobra.Command) ([]temporal.Option, error) {
 	}, nil
 }
 
+func parseExternalStorage(cmd *cobra.Command) (temporal.Option, error) {
+	storageType, err := cmd.Flags().GetString(KeyExternalStorage)
+	if err != nil {
+		return nil, err
+	}
+	storageThreshold, err := cmd.Flags().GetInt(KeyExternalStoragePayloadSizeThreshold)
+	if err != nil {
+		return nil, err
+	}
+	if storageThreshold < 0 {
+		return nil, fmt.Errorf("storage threshold must be greater than or equal to 0")
+	}
+
+	// S3
+	s3Bucket, err := cmd.Flags().GetString(KeyExternalStorageS3Bucket)
+	if err != nil {
+		return nil, err
+	}
+	s3Region, err := cmd.Flags().GetString(KeyExternalStorageS3Region)
+	if err != nil {
+		return nil, err
+	}
+	s3DriverName, err := cmd.Flags().GetString(KeyExternalStorageS3DriverName)
+	if err != nil {
+		return nil, err
+	}
+	s3MaxPayload, err := cmd.Flags().GetInt(KeyExternalStorageS3MaxPayloadSize)
+	if err != nil {
+		return nil, err
+	}
+	s3Endpoint, err := cmd.Flags().GetString(KeyExternalStorageS3Endpoint)
+	if err != nil {
+		return nil, err
+	}
+	s3UsePathStyle, err := cmd.Flags().GetBool(KeyExternalStorageS3UsePathStyle)
+	if err != nil {
+		return nil, err
+	}
+	s3AccessKeyID, err := cmd.Flags().GetString(KeyExternalStorageS3AccessKeyID)
+	if err != nil {
+		return nil, err
+	}
+	s3SecretAccessKey, err := cmd.Flags().GetString(KeyExternalStorageS3SecretAccessKey)
+	if err != nil {
+		return nil, err
+	}
+	s3SessionToken, err := cmd.Flags().GetString(KeyExternalStorageS3SessionToken)
+	if err != nil {
+		return nil, err
+	}
+
+	s, err := externalstorage.ParseStorageType(storageType)
+	if err != nil {
+		return nil, err
+	}
+
+	externalStorage, err := externalstorage.New(
+		cmd.Context(),
+		s,
+		&externalstorage.Config{
+			PayloadSizeThreshold: storageThreshold,
+			S3Confg: &temporal.S3Config{
+				Bucket:          s3Bucket,
+				Region:          s3Region,
+				DriverName:      s3DriverName,
+				MaxPayloadSize:  s3MaxPayload,
+				Endpoint:        s3Endpoint,
+				AccessKeyID:     s3AccessKeyID,
+				SecretAccessKey: s3SecretAccessKey,
+				SessionToken:    s3SessionToken,
+				UsePathStyle:    s3UsePathStyle,
+			},
+		},
+	)
+	if err != nil {
+		return nil, err
+	}
+
+	return temporal.WithExternalStorageFactory(*externalStorage), nil
+}
+
 // NewConnection creates a new Temporal client connection common to all Tofee commands
 func NewConnection(cmd *cobra.Command, temporalOpts *temporal.TemporalOpts, opts ...temporal.Option) (client.Client, error) {
 	dataConverter, err := parseDataConverter(cmd)
@@ -83,9 +179,15 @@ func NewConnection(cmd *cobra.Command, temporalOpts *temporal.TemporalOpts, opts
 		return nil, err
 	}
 
+	storage, err := parseExternalStorage(cmd)
+	if err != nil {
+		return nil, err
+	}
+
 	options := append(
 		temporal.ParseCobraOpts(temporalOpts),
 		temporal.WithZerolog(&log.Logger),
+		storage,
 	)
 	options = append(options, dataConverter...)
 

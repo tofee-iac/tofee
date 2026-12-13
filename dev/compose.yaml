@@ -1,0 +1,35 @@
+services:
+  rustfs:
+    post_start:
+      - environment:
+          BUCKET_NAME: ${EXTERNAL_STORAGE_S3_BUCKET}
+        command:
+          - /bin/sh
+          - -ec
+          - |
+            curl --fail --silent --show-error \
+              --retry 30 --retry-connrefused --retry-delay 1 \
+              --retry-max-time 60 --max-time 5 \
+              http://127.0.0.1:9000/health >/dev/null
+
+            rc alias set local http://127.0.0.1:9000 \
+              "$$RUSTFS_ACCESS_KEY" "$$RUSTFS_SECRET_KEY"
+
+            rc bucket create --ignore-existing "local/$$BUCKET_NAME"
+    image: rustfs/rustfs:latest
+    command: ["/data"]
+    environment:
+      RUSTFS_ACCESS_KEY: ${EXTERNAL_STORAGE_S3_ACCESS_KEY_ID}
+      RUSTFS_SECRET_KEY: ${EXTERNAL_STORAGE_S3_SECRET_ACCESS_KEY}
+      RUSTFS_ADDRESS: ":9000"
+      RUSTFS_CONSOLE_ADDRESS: ":9001"
+      RUSTFS_CONSOLE_ENABLE: "true"
+    ports:
+      - "9000:9000"
+      - "9001:9001"
+    volumes:
+      - rustfs-data:/data
+
+volumes:
+  rustfs-data:
+    name: tofee-rustfs-data

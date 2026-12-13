@@ -22,6 +22,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"time"
 	"uuid"
 
@@ -37,6 +38,7 @@ import (
 	"github.com/tofee-iac/tofee/pkg/workflows"
 	temporal "github.com/zigflow/helpers"
 	"github.com/zigflow/zigflow/pkg/codec"
+	"github.com/zigflow/zigflow/pkg/externalstorage"
 	"gopkg.in/natefinch/lumberjack.v2"
 )
 
@@ -56,6 +58,18 @@ type rootOpts struct {
 	ConvertKeyPath     string
 	DataDir            string
 	LogLevel           string
+
+	ExternalStorage                     string
+	ExternalStoragePayloadSizeThreshold int
+	ExternalStorageS3Bucket             string
+	ExternalStorageS3Region             string
+	ExternalStorageS3DriverName         string
+	ExternalStorageS3MaxPayloadSize     int
+	ExternalStorageS3Endpoint           string
+	ExternalStorageS3AccessKeyID        string
+	ExternalStorageS3SecretAccessKey    string
+	ExternalStorageS3SessionToken       string
+	ExternalStorageS3UsePathStyle       bool
 
 	temporalOpts *temporal.TemporalOpts
 }
@@ -187,6 +201,8 @@ func (c *commonOpts) workflowInput() workflows.CommonInput {
 }
 
 func addRootFlags(rootCmd *cobra.Command, opts *rootOpts) {
+	registerExternalStorageFlags(rootCmd, opts)
+
 	rootCmd.PersistentFlags().StringVar(
 		&opts.CodecEndpoint, tmprl.KeyCodecEndpoint,
 		viper.GetString("codec_endpoint"), "Remote codec server endpoint",
@@ -312,6 +328,10 @@ func newRootCmd() (cmd *cobra.Command, closeLogger func() error) {
 				return err
 			}
 
+			if _, err := externalstorage.ParseStorageType(opts.ExternalStorage); err != nil {
+				return err
+			}
+
 			if err := tofee.SetTofeePath(opts.DataDir); err != nil {
 				return gh.FatalError{
 					Cause: err,
@@ -350,6 +370,77 @@ func newRootCmd() (cmd *cobra.Command, closeLogger func() error) {
 	return rootCmd, func() error {
 		return logWriterClose()
 	}
+}
+
+func registerExternalStorageFlags(cmd *cobra.Command, opts *rootOpts) {
+	cmd.PersistentFlags().StringVar(
+		&opts.ExternalStorage, tmprl.KeyExternalStorage,
+		viper.GetString("external_storage"), "External storage type",
+	)
+
+	cmd.PersistentFlags().IntVar(
+		&opts.ExternalStoragePayloadSizeThreshold, tmprl.KeyExternalStoragePayloadSizeThreshold,
+		viper.GetInt("external_storage_payload_size_threshold"), "Configure size threshold to send to external storage. Defaults to 256KB",
+	)
+
+	registerAWSExternalStorageFlags(cmd, opts)
+}
+
+func registerAWSExternalStorageFlags(cmd *cobra.Command, opts *rootOpts) {
+	cmd.PersistentFlags().StringVar(
+		&opts.ExternalStorageS3Bucket, tmprl.KeyExternalStorageS3Bucket,
+		viper.GetString("external_storage_s3_bucket"), "Name of the bucket if using external storage with S3",
+	)
+
+	cmd.PersistentFlags().StringVar(
+		&opts.ExternalStorageS3Region, tmprl.KeyExternalStorageS3Region,
+		viper.GetString("external_storage_s3_region"), "Region if using external storage with S3",
+	)
+
+	cmd.PersistentFlags().StringVar(
+		&opts.ExternalStorageS3DriverName, tmprl.KeyExternalStorageS3DriverName,
+		viper.GetString("external_storage_s3_driver_name"), "Driver name if using external storage with S3",
+	)
+
+	cmd.PersistentFlags().IntVar(
+		&opts.ExternalStorageS3MaxPayloadSize, tmprl.KeyExternalStorageS3MaxPayloadSize,
+		viper.GetInt("external_storage_s3_max_payload_size"), "Maximum payload size if using external storage with S3",
+	)
+
+	cmd.PersistentFlags().StringVar(
+		&opts.ExternalStorageS3Endpoint, tmprl.KeyExternalStorageS3Endpoint,
+		viper.GetString("external_storage_s3_endpoint"), "Endpoint if using external storage with S3",
+	)
+
+	cmd.PersistentFlags().BoolVar(
+		&opts.ExternalStorageS3UsePathStyle, tmprl.KeyExternalStorageS3UsePathStyle,
+		viper.GetBool("external_storage_s3_use_path_style"), "Use path style if using external storage with S3",
+	)
+
+	// Also support the idiomatic AWS key for access credentials
+	accessKeyID := "external_storage_s3_access_key_id"
+	_ = viper.BindEnv(accessKeyID, strings.ToUpper(accessKeyID), "AWS_ACCESS_KEY_ID")
+	cmd.PersistentFlags().StringVar(
+		&opts.ExternalStorageS3AccessKeyID, tmprl.KeyExternalStorageS3AccessKeyID,
+		viper.GetString(accessKeyID), "Access key ID if using external storage with S3",
+	)
+	gh.HideCommandOutput(cmd, tmprl.KeyExternalStorageS3AccessKeyID)
+
+	secretAccessKey := "external_storage_s3_secret_access_key"
+	_ = viper.BindEnv(secretAccessKey, strings.ToUpper(secretAccessKey), "AWS_SECRET_ACCESS_KEY")
+	cmd.PersistentFlags().StringVar(
+		&opts.ExternalStorageS3SecretAccessKey, tmprl.KeyExternalStorageS3SecretAccessKey,
+		viper.GetString(secretAccessKey), "Secret access key if using external storage with S3",
+	)
+	gh.HideCommandOutput(cmd, tmprl.KeyExternalStorageS3SecretAccessKey)
+
+	sessionToken := "external_storage_s3_session_token"
+	_ = viper.BindEnv(sessionToken, strings.ToUpper(sessionToken), "AWS_SESSION_TOKEN")
+	cmd.PersistentFlags().StringVar(
+		&opts.ExternalStorageS3SessionToken, tmprl.KeyExternalStorageS3SessionToken,
+		viper.GetString(sessionToken), "Session token if using external storage with S3",
+	)
+	gh.HideCommandOutput(cmd, tmprl.KeyExternalStorageS3SessionToken)
 }
 
 func Execute() {
