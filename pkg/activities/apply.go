@@ -21,6 +21,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"time"
 
 	"github.com/tofee-iac/tofee/pkg/tofee"
 	"github.com/tofee-iac/tofee/pkg/tofu"
@@ -28,12 +29,13 @@ import (
 )
 
 type ApplyInput struct {
-	Destroy     bool   `json:"destroy,omitempty"`
-	Dir         string `json:"directory"`
-	OperationID string `json:"operationId"`
-	PlanFile    string `json:"planFile"`
-	Plan        []byte `json:"plan,omitempty"`
-	WorkflowID  string `json:"workflowId"`
+	Destroy     bool          `json:"destroy,omitempty"`
+	Dir         string        `json:"directory"`
+	LockTimeout time.Duration `json:"lockTimeout,omitempty"`
+	OperationID string        `json:"operationId"`
+	PlanFile    string        `json:"planFile"`
+	Plan        []byte        `json:"plan,omitempty"`
+	WorkflowID  string        `json:"workflowId"`
 }
 
 func (a *Activities) Apply(ctx context.Context, input *ApplyInput) (tofu.UIEvents, error) {
@@ -81,6 +83,7 @@ func (a *Activities) Apply(ctx context.Context, input *ApplyInput) (tofu.UIEvent
 		input.Dir,
 		planFile,
 		input.Destroy,
+		input.LockTimeout,
 		output.Stdout,
 		output.Stderr,
 	)

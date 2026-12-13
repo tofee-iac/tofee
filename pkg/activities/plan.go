@@ -21,6 +21,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"time"
 
 	"github.com/tofee-iac/tofee/pkg/tofee"
 	"github.com/tofee-iac/tofee/pkg/tofu"
@@ -28,10 +29,11 @@ import (
 )
 
 type PlanInput struct {
-	Destroy     bool   `json:"destroy,omitempty"`
-	Dir         string `json:"directory"`
-	OperationID string `json:"operationId"`
-	WorkflowID  string `json:"workflowId"`
+	Destroy     bool          `json:"destroy,omitempty"`
+	Dir         string        `json:"directory"`
+	LockTimeout time.Duration `json:"lockTimeout,omitempty"`
+	OperationID string        `json:"operationId"`
+	WorkflowID  string        `json:"workflowId"`
 }
 
 type PlanResult struct {
@@ -66,6 +68,7 @@ func (a *Activities) Plan(ctx context.Context, input *PlanInput) (*PlanResult, e
 		input.Dir,
 		input.Dir,
 		input.Destroy,
+		input.LockTimeout,
 		output.Stdout,
 		output.Stderr,
 	)

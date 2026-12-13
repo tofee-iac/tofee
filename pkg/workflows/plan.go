@@ -161,6 +161,7 @@ func generatePlanWorkflow(ctx workflow.Context, state *PlanState) error {
 		activities.PlanInput{
 			Destroy:     state.Destroy,
 			Dir:         cloneResult.Dir,
+			LockTimeout: state.LockTimeout,
 			OperationID: state.OperationID,
 			WorkflowID:  state.WorkflowID,
 		},

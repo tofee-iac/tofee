@@ -53,6 +53,7 @@ func applyCmd(opts *applyCmdOpts, temporalOpts *temporal.TemporalOpts) func(cmd 
 			Str("planId", planID).
 			Bool("destroy", opts.Destroy).
 			Bool("autoApprove", opts.AutoApprove).
+			Dur("lockTimeout", opts.LockTimeout).
 			Msg("Apply requested")
 		requireApproval := !opts.AutoApprove && planID == ""
 

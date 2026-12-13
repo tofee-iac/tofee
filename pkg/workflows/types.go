@@ -103,7 +103,8 @@ func (c CommonRetryPolicy) Validate() error {
 }
 
 type CommonTimeout struct {
-	Timeout time.Duration `json:"timeout,omitempty"`
+	LockTimeout time.Duration `json:"lockTimeout,omitempty"`
+	Timeout     time.Duration `json:"timeout,omitempty"`
 }
 
 func (c CommonTimeout) GetTimeout() time.Duration {
@@ -114,6 +115,10 @@ func (c CommonTimeout) GetTimeout() time.Duration {
 }
 
 func (c CommonTimeout) Validate() error {
+	if c.LockTimeout < 0 {
+		return fmt.Errorf("lock timeout must not be negative")
+	}
+
 	if c.Timeout < 0 {
 		return fmt.Errorf("timeout must not be negative")
 	}

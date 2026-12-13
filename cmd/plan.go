@@ -41,6 +41,7 @@ func createPlan(
 		Str("workspace", workspaceName).
 		Str("filePath", input.FilePath).
 		Bool("destroy", input.Destroy).
+		Dur("lockTimeout", input.LockTimeout).
 		Dur("timeout", input.GetTimeout()).
 		Int32("maxAttempts", input.RetryPolicy().MaximumAttempts).
 		Msg("Requesting plan")

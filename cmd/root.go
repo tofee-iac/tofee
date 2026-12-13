@@ -81,6 +81,11 @@ func (c *commonOpts) addFlags(cmd *cobra.Command) {
 		viper.GetString("file_path"), "Path to Terraform files",
 	)
 
+	cmd.Flags().DurationVar(
+		&c.LockTimeout, "lock-timeout",
+		viper.GetDuration("lock_timeout"), "Maximum time to wait to acquire the state lock; zero disables waiting",
+	)
+
 	viper.SetDefault("max_attempts", workflows.DefaultMaxAttempts)
 	cmd.Flags().Int32Var(
 		&c.MaxAttempts, "max-attempts",

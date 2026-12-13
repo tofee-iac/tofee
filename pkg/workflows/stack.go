@@ -583,6 +583,7 @@ func stackWorkflowApplyUpdateHandler(ctx workflow.Context, state *stackState, in
 	applyInput := activities.ApplyInput{
 		Destroy:     input.Destroy,
 		Dir:         cloneResult.Dir,
+		LockTimeout: input.LockTimeout,
 		OperationID: operationID,
 		WorkflowID:  workflowID,
 	}

@@ -28,6 +28,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"time"
 )
 
 type Tofu struct {
@@ -44,6 +45,7 @@ func (t *Tofu) Apply(
 	ctx context.Context,
 	workspaceName, workingDir, planFile string,
 	destroy bool,
+	lockTimeout time.Duration,
 	stdout, stderr io.Writer,
 ) (UIEvents, error) {
 	if destroy && planFile != "" {
@@ -55,6 +57,7 @@ func (t *Tofu) Apply(
 		workingDir,
 		OperationApply,
 		"-json",
+		fmt.Sprintf("-lock-timeout=%s", lockTimeout),
 	}
 
 	if planFile == "" {
@@ -105,6 +108,7 @@ func (t *Tofu) Plan(
 	ctx context.Context,
 	workspaceName, workingDir, outDir string,
 	destroy bool,
+	lockTimeout time.Duration,
 	stdout, stderr io.Writer,
 ) (*PlanResult, error) {
 	planFile := filepath.Join(outDir, PlanFile)
@@ -115,6 +119,7 @@ func (t *Tofu) Plan(
 		"-json",
 		"-detailed-exitcode",
 		"-out", planFile,
+		fmt.Sprintf("-lock-timeout=%s", lockTimeout),
 	}
 
 	if destroy {
