@@ -47,6 +47,9 @@ func updateStackWorkflow[R any](
 	input any,
 	onEvent func(tofu.StreamEvent) error,
 ) (*R, error) {
+	logger := log.With().Str("workspace", workspaceName).
+		Str("workflowId", workflows.GetWorkflowIDFromWorkspaceName(workspaceName)).
+		Str("updateName", updateName).Logger()
 	c, err := tmprl.NewConnection(cmd, temporalOpts)
 	if err != nil {
 		return nil, err
@@ -65,17 +68,21 @@ func updateStackWorkflow[R any](
 		nil,
 	)
 
+	logger.Info().Msg("Submitting workspace operation; starting workspace if absent")
 	handler, err := c.UpdateWithStartWorkflow(cmd.Context(), client.UpdateWithStartWorkflowOptions{
 		StartWorkflowOperation: startWorkflowOp,
 		UpdateOptions:          updateOptions,
 	})
 	if err != nil {
+		logger.Error().Err(err).Msg("Workspace operation was not accepted")
 		return nil, gh.FatalError{
 			Cause: err,
 			Msg:   "Unable to update workflow",
 		}
 	}
 
+	logger = logger.With().Str("updateId", handler.UpdateID()).Logger()
+	logger.Info().Msg("Workspace operation accepted; waiting for completion")
 	stopStreaming := subscribeStackOutput(
 		cmd.Context(),
 		c,
@@ -87,12 +94,14 @@ func updateStackWorkflow[R any](
 
 	var result *R
 	if err := handler.Get(cmd.Context(), &result); err != nil {
+		logger.Error().Err(err).Msg("Workspace operation failed while waiting for result")
 		return nil, gh.FatalError{
 			Cause: err,
 			Msg:   "Unable to get update result",
 		}
 	}
 
+	logger.Info().Msg("Workspace operation completed")
 	return result, nil
 }
 
@@ -102,6 +111,7 @@ func subscribeStackOutput(
 	workspaceID, updateID string,
 	onEvent func(tofu.StreamEvent) error,
 ) func() {
+	logger := log.With().Str("workflowId", workspaceID).Str("updateId", updateID).Logger()
 	streamCtx, cancel := context.WithCancel(ctx)
 	done := make(chan error, 1)
 
@@ -120,7 +130,7 @@ func subscribeStackOutput(
 			defer closeCancel()
 
 			if err := stream.Close(closeCtx); err != nil {
-				log.Warn().Err(err).Msg("Error closing output stream")
+				logger.Warn().Err(err).Msg("Error closing output stream")
 			}
 		}()
 
@@ -171,19 +181,19 @@ func subscribeStackOutput(
 
 		select {
 		case err = <-done:
-			log.Debug().Msg("Progress subscription finished")
+			logger.Debug().Msg("Progress subscription finished")
 
 		case <-drainCtx.Done():
 			cancel()
 			err = <-done
 
 			if ctx.Err() == nil {
-				log.Warn().Msg("Timed out waiting for remaining progress output")
+				logger.Warn().Msg("Timed out waiting for remaining progress output; operation result is unaffected")
 			}
 		}
 
 		if err != nil && !errors.Is(err, context.Canceled) {
-			log.Warn().Err(err).Msg("Error receiving command output")
+			logger.Warn().Err(err).Msg("Error receiving command output; operation result is unaffected")
 		}
 	}
 }

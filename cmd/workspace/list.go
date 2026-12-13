@@ -25,6 +25,7 @@ import (
 	"slices"
 
 	gh "github.com/mrsimonemms/golang-helpers"
+	"github.com/rs/zerolog/log"
 	"github.com/spf13/cobra"
 	"github.com/spf13/viper"
 	tmprl "github.com/tofee-iac/tofee/pkg/temporal"
@@ -211,5 +212,6 @@ func getWorkflows(ctx context.Context, c client.Client, namespace, currentWorksp
 		request.NextPageToken = response.NextPageToken
 	}
 
+	log.Info().Int("count", len(workflowList)).Str("selectedWorkspace", currentWorkspace).Msg("Workspace listing completed")
 	return workflowList, nil
 }

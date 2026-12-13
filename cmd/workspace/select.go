@@ -21,6 +21,7 @@ import (
 	"fmt"
 
 	gh "github.com/mrsimonemms/golang-helpers"
+	"github.com/rs/zerolog/log"
 	"github.com/spf13/cobra"
 	tmprl "github.com/tofee-iac/tofee/pkg/temporal"
 	"github.com/tofee-iac/tofee/pkg/tofee"
@@ -45,6 +46,7 @@ func newSelectCmd(temporalOpts *temporal.TemporalOpts) *cobra.Command {
 			}
 			workspaceID := workflows.GetWorkflowIDFromWorkspaceName(workspaceName)
 
+			log.Info().Str("workspace", workspaceName).Str("workflowId", workspaceID).Msg("Checking workspace before selecting it")
 			c, err := tmprl.NewConnection(cmd, temporalOpts)
 			if err != nil {
 				return err
@@ -79,6 +81,7 @@ func newSelectCmd(temporalOpts *temporal.TemporalOpts) *cobra.Command {
 				}
 			}
 
+			log.Info().Str("workspace", workspaceName).Msg("Workspace selected locally")
 			fmt.Printf("Workspace '%s' selected\n", workspaceName)
 			return nil
 		},

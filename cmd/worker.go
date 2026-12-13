@@ -73,6 +73,7 @@ func workerCmd(opts *workerCmdOpts, temporalOpts *temporal.TemporalOpts) func(cm
 			}
 		}
 
+		log.Info().Str("namespace", temporalOpts.Namespace).Msg("Search attributes registered")
 		backend, err := state.NewStateBackend(cmd.Context(), c, opts.BackendPort)
 		if err != nil {
 			return gh.FatalError{
@@ -112,7 +113,11 @@ func workerCmd(opts *workerCmdOpts, temporalOpts *temporal.TemporalOpts) func(cm
 			}
 		}
 
-		log.Info().Msg("Starting worker")
+		log.Info().
+			Str("taskQueue", workflows.TaskQueue).
+			Str("namespace", temporalOpts.Namespace).
+			Str("tmpDir", opts.TmpDir).
+			Msg("Starting worker")
 		if err := w.Run(worker.InterruptCh()); err != nil {
 			return gh.FatalError{
 				Cause: err,
@@ -120,6 +125,7 @@ func workerCmd(opts *workerCmdOpts, temporalOpts *temporal.TemporalOpts) func(cm
 			}
 		}
 
+		log.Info().Msg("Worker stopped")
 		return nil
 	}
 }

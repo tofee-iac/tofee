@@ -93,7 +93,7 @@ func OperationUIError(err error) *tofu.UIError {
 
 	return &tofu.UIError{
 		Code:    TypeOperationFailed,
-		Message: "The operation failed. Use --log-level debug for details.",
+		Message: "The operation failed. See log for details.",
 	}
 }
 

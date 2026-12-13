@@ -20,6 +20,7 @@ import (
 	"errors"
 
 	gh "github.com/mrsimonemms/golang-helpers"
+	"github.com/rs/zerolog/log"
 	"github.com/spf13/cobra"
 	tmprl "github.com/tofee-iac/tofee/pkg/temporal"
 	"github.com/tofee-iac/tofee/pkg/workflows"
@@ -59,6 +60,17 @@ func configureDriftPolicy(cmd *cobra.Command, temporalOpts *temporal.TemporalOpt
 		}
 	}
 
+	logger := log.With().Str("workspace", workspaceName).Bool("enabled", policy != nil).Logger()
+	if policy != nil {
+		logger.Info().
+			Str("mode", policy.Mode).
+			Str("schedule", policy.Schedule).
+			Dur("jitter", policy.Jitter).
+			Strs("notifyTargets", policy.NotifyTargets).
+			Msg("Configuring drift detection")
+	} else {
+		logger.Info().Msg("Disabling drift detection")
+	}
 	c, err := tmprl.NewConnection(cmd, temporalOpts)
 	if err != nil {
 		return err
@@ -77,10 +89,12 @@ func configureDriftPolicy(cmd *cobra.Command, temporalOpts *temporal.TemporalOpt
 		return driftCommandError("Unable to update drift policy", err)
 	}
 
+	logger.Debug().Str("updateId", handle.UpdateID()).Msg("Drift policy update submitted")
 	if err := handle.Get(cmd.Context(), nil); err != nil {
 		return driftCommandError("Unable to update drift policy", err)
 	}
 
+	logger.Info().Msg("Drift policy update completed")
 	return nil
 }
 

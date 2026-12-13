@@ -24,6 +24,7 @@ import (
 	"strings"
 	"text/tabwriter"
 
+	"github.com/rs/zerolog/log"
 	"github.com/spf13/cobra"
 	"github.com/spf13/viper"
 	tmprl "github.com/tofee-iac/tofee/pkg/temporal"
@@ -127,6 +128,7 @@ func newDriftShowCmd(temporalOpts *temporal.TemporalOpts) *cobra.Command {
 				return fmt.Errorf("decode drift policy: %w", err)
 			}
 
+			log.Info().Str("workspace", workspaceName).Bool("enabled", policy != nil).Msg("Drift policy retrieved")
 			return (driftPolicyOutput{
 				Enabled: policy != nil,
 				Policy:  policy,

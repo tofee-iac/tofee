@@ -54,10 +54,13 @@ func (a *Activities) SetDriftSchedule(ctx context.Context, input *DriftScheduleI
 	schedules := c.ScheduleClient()
 	scheduleID := "drift:" + workspaceName
 	handle := schedules.GetHandle(ctx, scheduleID)
+	logger := activity.GetLogger(ctx)
 
 	if input.Schedule == "" {
+		logger.Info("Deleting drift schedule", "scheduleId", scheduleID)
 		err := handle.Delete(ctx)
 		if _, missing := errors.AsType[*serviceerror.NotFound](err); missing {
+			logger.Debug("Drift schedule is already absent", "scheduleId", scheduleID)
 			return nil
 		}
 		return err
@@ -78,6 +81,13 @@ func (a *Activities) SetDriftSchedule(ctx context.Context, input *DriftScheduleI
 		},
 	}
 
+	logger.Info(
+		"Creating or updating drift schedule",
+		"scheduleId", scheduleID,
+		"schedule", input.Schedule,
+		"jitter", input.Jitter,
+		"overlap", "skip",
+	)
 	_, err = schedules.Create(ctx, client.ScheduleOptions{
 		ID:      scheduleID,
 		Spec:    spec,
@@ -85,12 +95,14 @@ func (a *Activities) SetDriftSchedule(ctx context.Context, input *DriftScheduleI
 		Overlap: enums.SCHEDULE_OVERLAP_POLICY_SKIP,
 	})
 	if err == nil {
+		logger.Info("Drift schedule created", "scheduleId", scheduleID)
 		return nil
 	}
 	if !errors.Is(err, temporal.ErrScheduleAlreadyRunning) {
 		return fmt.Errorf("create drift schedule: %w", err)
 	}
 
+	logger.Debug("Drift schedule exists; updating configuration", "scheduleId", scheduleID)
 	return handle.Update(ctx, client.ScheduleUpdateOptions{
 		DoUpdate: func(input client.ScheduleUpdateInput) (*client.ScheduleUpdate, error) {
 			schedule := input.Description.Schedule

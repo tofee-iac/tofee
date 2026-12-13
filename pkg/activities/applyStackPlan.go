@@ -51,6 +51,14 @@ func (a *Activities) ApplyStackPlan(ctx context.Context, input *ApplyStackPlanIn
 
 	c := activity.GetClient(ctx)
 	updateID := "apply:" + input.PlanID
+	logger := activity.GetLogger(ctx)
+	logger.Info(
+		"Waiting for stack apply result",
+		"workspaceId", input.WorkflowID,
+		"stackRunId", input.RunID,
+		"planId", input.PlanID,
+		"updateId", updateID,
+	)
 
 	handle := c.GetWorkflowUpdateHandle(client.GetWorkflowUpdateHandleOptions{
 		WorkflowID: input.WorkflowID,
@@ -60,6 +68,7 @@ func (a *Activities) ApplyStackPlan(ctx context.Context, input *ApplyStackPlanIn
 
 	err := handle.Get(ctx, nil)
 	if _, missing := errors.AsType[*serviceerror.NotFound](err); missing {
+		logger.Info("No existing apply Update found; submitting saved drift plan", "planId", input.PlanID)
 		handle, err = c.UpdateWorkflow(ctx, client.UpdateWorkflowOptions{
 			WorkflowID:   input.WorkflowID,
 			RunID:        input.RunID,
@@ -89,5 +98,8 @@ func (a *Activities) ApplyStackPlan(ctx context.Context, input *ApplyStackPlanIn
 		)
 	}
 
+	if err == nil {
+		logger.Info("Stack apply result received", "planId", input.PlanID)
+	}
 	return err
 }

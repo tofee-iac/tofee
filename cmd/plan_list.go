@@ -27,6 +27,7 @@ import (
 	"time"
 
 	gh "github.com/mrsimonemms/golang-helpers"
+	"github.com/rs/zerolog/log"
 	"github.com/spf13/cobra"
 	"github.com/spf13/viper"
 	tmprl "github.com/tofee-iac/tofee/pkg/temporal"
@@ -79,6 +80,7 @@ func newPlanListCmd(temporalOpts *temporal.TemporalOpts) *cobra.Command {
 			}
 			defer c.Close()
 
+			log.Info().Str("workspace", workspace).Bool("allWorkspaces", opts.AllWorkspaces).Bool("all", opts.All).Msg("Listing plans")
 			plans, err := getPlans(cmd.Context(), c, temporalOpts.Namespace, workspace, opts.All)
 			if err != nil {
 				return gh.FatalError{
@@ -87,6 +89,7 @@ func newPlanListCmd(temporalOpts *temporal.TemporalOpts) *cobra.Command {
 				}
 			}
 
+			log.Info().Int("count", len(plans)).Msg("Plan listing completed")
 			return plans.Render(cmd.OutOrStdout(), tofu.UIOutput(opts.Output), opts.AllWorkspaces)
 		},
 	}

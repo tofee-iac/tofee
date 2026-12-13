@@ -119,7 +119,7 @@ func DriftWorkflow(ctx workflow.Context, input *DriftInput) (*tofee.DriftData, e
 		WaitForCancellation: true,
 	})
 
-	logger.Debug("Get the latest snapshot from the stack workflow", "workspaceId", workspaceID)
+	logger.Info("Drift check started", "workspace", input.WorkspaceName, "mode", input.Mode, "policyId", input.PolicyID)
 	var snapshot *activities.GetStackSnapshotResult
 	if err := workflow.ExecuteActivity(activityCtx, a.GetStackSnapshot, workspaceID).Get(activityCtx, &snapshot); err != nil {
 		return nil, fmt.Errorf("get drift configuration snapshot: %w", err)
@@ -163,9 +163,9 @@ func DriftWorkflow(ctx workflow.Context, input *DriftInput) (*tofee.DriftData, e
 	}
 
 	logger.Info(
-		"Drift plan ready",
+		"Drift detection completed",
 		"planId", ready.WorkflowID,
-		"hasChanges", ready.HasChanges,
+		"hasChanges", ready.HasChanges, "mode", input.Mode, "revisionId", ready.RevisionID,
 	)
 
 	if err := workflow.UpsertTypedSearchAttributes(
@@ -210,6 +210,7 @@ func closeUnchangedDriftPlan(
 	execution workflow.Execution,
 	child workflow.ChildWorkflowFuture,
 ) error {
+	workflow.GetLogger(ctx).Info("No drift detected; closing unused plan", "planId", execution.ID)
 	if err := workflow.SignalExternalWorkflow(
 		ctx,
 		execution.ID,
@@ -287,6 +288,7 @@ func applyDriftPlan(
 	workspaceID, stackRunID, planID string,
 ) error {
 	if input.PolicyID == "" {
+		workflow.GetLogger(ctx).Warn("Automatic remediation skipped: drift policy ID is missing", "planId", planID)
 		return fmt.Errorf("automatic drift apply requires a configured policy ID")
 	}
 
@@ -307,6 +309,12 @@ func applyDriftPlan(
 		WaitForCancellation: true,
 	})
 
+	workflow.GetLogger(ctx).Info(
+		"Submitting automatic drift remediation",
+		"planId", planID,
+		"policyId", input.PolicyID,
+		"workspaceId", workspaceID,
+	)
 	if err := workflow.ExecuteActivity(
 		applyCtx,
 		a.ApplyStackPlan,
@@ -317,9 +325,11 @@ func applyDriftPlan(
 			Request:    request,
 		},
 	).Get(applyCtx, nil); err != nil {
+		workflow.GetLogger(ctx).Error("Automatic drift remediation failed", "planId", planID, "error", err)
 		return fmt.Errorf("apply drift plan: %w", err)
 	}
 
+	workflow.GetLogger(ctx).Info("Automatic drift remediation completed", "planId", planID)
 	return nil
 }
 
@@ -345,7 +355,7 @@ func driftNotify(ctx workflow.Context, driftData *tofee.DriftData, targets []str
 
 	// Even though they're short, run notification activities in parallel
 	for i, item := range targets {
-		logger.Debug("Starting notification activity", "activity", item)
+		logger.Info("Starting notification activity", "activity", item, "planId", driftData.PlanID)
 
 		futures[i] = future{
 			activity: item,
@@ -358,7 +368,7 @@ func driftNotify(ctx workflow.Context, driftData *tofee.DriftData, targets []str
 			logger.Error("Notification activity failed", "activity", item.activity, "error", err)
 			return err
 		}
-		logger.Debug("Notification activity completed", "activity", item.activity)
+		logger.Info("Notification activity completed", "activity", item.activity, "planId", driftData.PlanID)
 	}
 
 	return nil

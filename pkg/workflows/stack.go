@@ -139,7 +139,7 @@ func StackWorkflow(ctx workflow.Context, state *stackState) error {
 	}
 
 	logger := workflow.GetLogger(ctx)
-	logger.Info("Creating new workspace", "workspace", workflowID, "runId", runID, "revisionId", state.RevisionID)
+	logger.Info("Workspace run started", "workspace", workflowID, "runId", runID, "revisionId", state.RevisionID)
 
 	syncStackWorkflowSearchAttributes(ctx, state)
 
@@ -518,7 +518,14 @@ func stackWorkflowApplyUpdateHandler(ctx workflow.Context, state *stackState, in
 		return nil, err
 	}
 
-	logger.Debug("Starting apply", "status", state.ApplyInProgress, "revisionId", state.RevisionID)
+	logger.Info(
+		"Apply accepted",
+		"planId", input.PlanID,
+		"operationId", operationID,
+		"revisionId", state.RevisionID,
+		"destroy", input.Destroy,
+		"automaticDrift", input.DriftPolicyID != "",
+	)
 	state.ApplyInProgress = true
 	state.StateChangedDuringApply = false
 
@@ -590,6 +597,7 @@ func stackWorkflowApplyUpdateHandler(ctx workflow.Context, state *stackState, in
 		return nil, err
 	}
 
+	logger.Info("Apply completed; recording configuration snapshot", "planId", input.PlanID, "eventCount", len(events))
 	state.Snapshot = snapshot // Store the snapshot for drift detection
 
 	applySucceeded = true
@@ -617,9 +625,16 @@ func getStackWorkflowApplyPlan(ctx workflow.Context, state *stackState, planID s
 	}
 
 	if savedPlan.WorkflowID != workflow.GetInfo(ctx).WorkflowExecution.ID {
+		workflow.GetLogger(ctx).Warn("Rejecting plan from another workspace", "planId", planID, "owningWorkflowId", savedPlan.WorkflowID)
 		return nil, fmt.Errorf("plan belongs to another workspace")
 	}
 	if savedPlan.RevisionID == nil || state.RevisionID == nil || savedPlan.RevisionID.Compare(*state.RevisionID) != 0 {
+		workflow.GetLogger(ctx).Warn(
+			"Rejecting stale saved plan",
+			"planId", planID,
+			"planRevisionId", savedPlan.RevisionID,
+			"revisionId", state.RevisionID,
+		)
 		return nil, fmt.Errorf("plan is stale")
 	}
 	if len(savedPlan.Snapshot) == 0 {
@@ -678,10 +693,17 @@ func finishStackWorkflowApply(ctx workflow.Context, state *stackState, succeeded
 
 		syncStackWorkflowSearchAttributes(ctx, state)
 
-		logger.Debug("Ending apply", "status", state.ApplyInProgress, "revisionId", state.RevisionID)
+		logger.Info(
+			"Apply finalised",
+			"succeeded", succeeded,
+			"revisionId", state.RevisionID,
+		)
 	}()
 
 	var err error
+	if !succeeded && state.StateChangedDuringApply {
+		logger.Warn("Failed apply changed state; rotating revision and invalidating saved plans")
+	}
 	if succeeded || state.StateChangedDuringApply {
 		var revisionID *uuid.UUID
 		revisionID, err = utils.UUID(ctx)
@@ -702,6 +724,7 @@ func finishStackWorkflowApply(ctx workflow.Context, state *stackState, succeeded
 }
 
 func invalidateStackWorkflowPlan(ctx workflow.Context, state *stackState, planID string) error {
+	workflow.GetLogger(ctx).Info("Invalidating saved plan", "planId", planID)
 	if err := workflow.SignalExternalWorkflow(
 		ctx, planID, "", PlanWorkflowInvalidateSignal, nil,
 	).Get(ctx, nil); err != nil {
@@ -754,6 +777,11 @@ func stackWorkflowDeleteUpdateHandler(ctx workflow.Context, state *stackState, i
 		return err
 	}
 
+	workflow.GetLogger(ctx).Info(
+		"Workspace deletion accepted; retaining infrastructure",
+		"force", input.Force,
+		"planCount", len(state.PlanWorkflowIDs),
+	)
 	state.DeleteRequested = true
 	syncStackWorkflowSearchAttributes(ctx, state)
 
@@ -800,6 +828,7 @@ func stackWorkflowPlanUpdateHandler(ctx workflow.Context, state *stackState, inp
 		return nil, fmt.Errorf("error starting plan workflow: %w", err)
 	}
 
+	workflow.GetLogger(ctx).Info("Plan child started", "planId", execution.ID, "revisionId", revisionID, "destroy", input.Destroy)
 	state.PlanWorkflowIDs = append(state.PlanWorkflowIDs, execution.ID)
 
 	if state.DeleteRequested {
@@ -854,6 +883,7 @@ func stackWorkflowLockStateUpdateHandler(ctx workflow.Context, state *stackState
 			return &LockResult{Acquired: true}, nil
 		}
 
+		logger.Warn("State lock acquisition rejected: another lock is held", "lockId", lock.ID, "existingLockId", state.LockInfo.ID)
 		return &LockResult{
 			Acquired:     false,
 			ExistingLock: state.LockInfo,
@@ -902,6 +932,7 @@ func stackWorkflowUnlockStateUpdateHandler(ctx workflow.Context, state *stackSta
 	}
 
 	if state.LockInfo.ID != lock.ID {
+		logger.Warn("State unlock rejected: lock ID does not match", "lockId", lock.ID, "existingLockId", state.LockInfo.ID)
 		return &UnlockResult{Released: false}, nil
 	}
 
@@ -916,9 +947,11 @@ func stackWorkflowWriteStateUpdateHandler(ctx workflow.Context, state *stackStat
 
 	if state.LockInfo == nil {
 		if lockID != "" {
+			logger.Warn("State write rejected: supplied lock is no longer held", "lockId", lockID)
 			return false, nil
 		}
 	} else if state.LockInfo.ID != lockID {
+		logger.Warn("State write rejected: lock ID does not match", "lockId", lockID)
 		return false, nil
 	}
 

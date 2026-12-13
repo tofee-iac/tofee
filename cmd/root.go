@@ -22,6 +22,8 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"time"
+	"uuid"
 
 	gh "github.com/mrsimonemms/golang-helpers"
 	"github.com/rs/zerolog"
@@ -149,7 +151,7 @@ func (c *commonOpts) renderResult(cmd *cobra.Command, result *tofu.UIResult, ope
 	result.Status = "succeeded"
 
 	if operationErr != nil {
-		log.Debug().Err(operationErr).Msg("Operation failed")
+		log.Error().Err(operationErr).Str("operation", result.Operation).Str("planId", result.PlanID).Msg("Operation failed")
 		result.Status = "failed"
 		result.Error = tofee.OperationUIError(operationErr)
 
@@ -162,9 +164,17 @@ func (c *commonOpts) renderResult(cmd *cobra.Command, result *tofu.UIResult, ope
 	}
 
 	if err := result.Render(cmd.OutOrStdout(), tofu.UIOutput(c.Output)); err != nil {
+		log.Error().Err(err).Str("format", c.Output).Msg("Unable to render operation result")
 		return err
 	}
 
+	if result.Error == nil {
+		log.Info().
+			Str("operation", result.Operation).
+			Str("planId", result.PlanID).
+			Int("eventCount", len(result.Events)).
+			Msg("Operation completed")
+	}
 	if result.Error != nil {
 		return gh.FatalError{Msg: result.Error.Message}
 	}
@@ -285,7 +295,9 @@ func newRootCmd() (cmd *cobra.Command, closeLogger func() error) {
 				logWriterClose = writer.Close
 				logFilePath = writer.Filename
 
-				log.Logger = zerolog.New(writer).With().Timestamp().Logger()
+				log.Logger = zerolog.New(writer).With().Timestamp().
+					Str("command", cmd.CommandPath()).
+					Str("commandId", uuid.New().String()).Logger()
 			}
 
 			level, err := zerolog.ParseLevel(opts.LogLevel)
@@ -293,6 +305,8 @@ func newRootCmd() (cmd *cobra.Command, closeLogger func() error) {
 				return err
 			}
 			zerolog.SetGlobalLevel(level)
+			log.Info().Str("dataDir", opts.DataDir).Str("logLevel", opts.LogLevel).
+				Str("namespace", opts.temporalOpts.Namespace).Msg("Command started")
 
 			if _, err := codec.ParseCodecType(opts.ConvertData); err != nil {
 				return err
@@ -341,7 +355,15 @@ func newRootCmd() (cmd *cobra.Command, closeLogger func() error) {
 func Execute() {
 	rootCmd, closeLogger := newRootCmd()
 
+	started := time.Now()
 	err := rootCmd.Execute()
+	if logFilePath != "" {
+		if err != nil {
+			log.Error().Err(err).Dur("duration", time.Since(started)).Msg("Command failed")
+		} else {
+			log.Info().Dur("duration", time.Since(started)).Msg("Command completed")
+		}
+	}
 	if err != nil && logFilePath != "" {
 		message := err.Error()
 		if fatalErr, ok := errors.AsType[gh.FatalError](err); ok && fatalErr.Msg != "" {

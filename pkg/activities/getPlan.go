@@ -63,6 +63,8 @@ func (a *Activities) GetPlan(ctx context.Context, input *GetPlanInput) (*GetPlan
 	stopHeartbeat := a.startHeartbeat(ctx)
 	defer stopHeartbeat()
 
+	logger := activity.GetLogger(ctx)
+	logger.Debug("Retrieving saved plan", "planId", input.PlanID)
 	c := activity.GetClient(ctx)
 
 	response, err := c.QueryWorkflowWithOptions(
@@ -86,6 +88,7 @@ func (a *Activities) GetPlan(ctx context.Context, input *GetPlanInput) (*GetPlan
 	}
 
 	if response.QueryRejected != nil {
+		logger.Warn("Saved plan unavailable: workflow is closed", "planId", input.PlanID)
 		return nil, temporal.NewNonRetryableApplicationError(
 			"plan workflow is no longer running",
 			tofee.TypePlanUnavailable,
@@ -107,5 +110,6 @@ func (a *Activities) GetPlan(ctx context.Context, input *GetPlanInput) (*GetPlan
 		)
 	}
 
+	logger.Debug("Saved plan retrieved", "planId", input.PlanID, "workspaceId", result.WorkflowID, "revisionId", result.RevisionID)
 	return &result, nil
 }

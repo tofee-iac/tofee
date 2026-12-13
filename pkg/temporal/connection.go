@@ -92,9 +92,10 @@ func NewConnection(cmd *cobra.Command, temporalOpts *temporal.TemporalOpts, opts
 	// Add any additional options passed in - this should be used sparingly
 	options = append(options, opts...)
 
-	log.Debug().Msg("Creating Temporal client connection")
+	log.Debug().Str("namespace", temporalOpts.Namespace).Msg("Creating Temporal client connection")
 	c, err := temporal.NewConnection(options...)
 	if err != nil {
+		log.Error().Err(err).Str("namespace", temporalOpts.Namespace).Msg("Unable to connect to Temporal")
 		return nil, gh.FatalError{
 			Cause: err,
 			Msg:   tofee.ErrUnableToCreateClient,

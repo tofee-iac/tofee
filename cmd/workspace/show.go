@@ -19,6 +19,7 @@ package workspace
 import (
 	"fmt"
 
+	"github.com/rs/zerolog/log"
 	"github.com/spf13/cobra"
 )
 
@@ -33,6 +34,7 @@ func newShowCmd() *cobra.Command {
 				return err
 			}
 
+			log.Debug().Str("workspace", workspaceName).Msg("Read locally selected workspace")
 			fmt.Printf("%s\n", workspaceName)
 			return nil
 		},

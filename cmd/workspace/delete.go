@@ -21,6 +21,7 @@ import (
 	"fmt"
 
 	gh "github.com/mrsimonemms/golang-helpers"
+	"github.com/rs/zerolog/log"
 	"github.com/spf13/cobra"
 	"github.com/spf13/viper"
 	tmprl "github.com/tofee-iac/tofee/pkg/temporal"
@@ -56,6 +57,8 @@ func newDeleteCmd(temporalOpts *temporal.TemporalOpts) *cobra.Command {
 				return err
 			}
 
+			log.Info().Str("workspace", workspaceName).Bool("force", opts.Force).
+				Msg("Workspace deletion requested; infrastructure will be retained")
 			if workspaceName == currentWorkspace && !opts.Force {
 				return gh.FatalError{
 					Msg: "Cannot delete the currently selected workspace. Select another workspace first, or use --force.",
@@ -114,6 +117,7 @@ func newDeleteCmd(temporalOpts *temporal.TemporalOpts) *cobra.Command {
 				}
 			}
 
+			log.Info().Str("workspace", workspaceName).Bool("alreadyDeleted", alreadyDeleted).Msg("Workspace deletion request completed")
 			if alreadyDeleted {
 				fmt.Printf("Workspace '%s' already deleted\n", workspaceName)
 			} else {

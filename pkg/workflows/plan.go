@@ -90,6 +90,7 @@ func PlanWorkflow(ctx workflow.Context, state *PlanState) error {
 			return
 		}
 
+		logger.Info("Plan invalidated; stopping generation if still running", "wasReady", state.IsReady)
 		invalidated = true
 		state.IsReady = false
 		cancelGeneration()
@@ -190,7 +191,12 @@ func generatePlanWorkflow(ctx workflow.Context, state *PlanState) error {
 		notifyRunID = parent.RunID
 	}
 
-	logger.Info("Notifying plan readiness")
+	logger.Info(
+		"Plan ready; notifying requester",
+		"planId", planID,
+		"hasChanges", planResult.HasChanges,
+		"notifyWorkflowId", notifyWorkflowID,
+	)
 	if err := workflow.SignalExternalWorkflow(
 		ctx,
 		notifyWorkflowID,
@@ -220,7 +226,7 @@ func pruneCloneDirectory(ctx workflow.Context, dir string) {
 	cleanupCtx, cancel := workflow.NewDisconnectedContext(ctx)
 	defer cancel()
 
-	logger.Info("Pruning clone directory", "dir", dir)
+	logger.Debug("Pruning clone directory", "dir", dir)
 	if err := workflow.ExecuteActivity(cleanupCtx, a.Prune, dir).Get(cleanupCtx, nil); err != nil {
 		logger.Warn("Failed to prune clone directory", "dir", dir, "error", err)
 	}

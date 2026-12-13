@@ -18,6 +18,7 @@ package cmd
 
 import (
 	gh "github.com/mrsimonemms/golang-helpers"
+	"github.com/rs/zerolog/log"
 	"github.com/spf13/cobra"
 	"github.com/spf13/viper"
 	"github.com/tofee-iac/tofee/pkg/tofu"
@@ -36,6 +37,13 @@ func createPlan(
 	workspaceName string,
 	input *workflows.PlanInput,
 ) (*workflows.PlanResult, error) {
+	log.Info().
+		Str("workspace", workspaceName).
+		Str("filePath", input.FilePath).
+		Bool("destroy", input.Destroy).
+		Dur("timeout", input.GetTimeout()).
+		Int32("maxAttempts", input.RetryPolicy().MaximumAttempts).
+		Msg("Requesting plan")
 	result, err := updateStackWorkflow[workflows.PlanResult](
 		cmd,
 		temporalOpts,
@@ -54,6 +62,7 @@ func createPlan(
 		}
 	}
 
+	log.Info().Str("workspace", workspaceName).Str("planId", result.WorkflowID).Bool("hasChanges", result.HasChanges).Msg("Plan ready")
 	return result, nil
 }
 

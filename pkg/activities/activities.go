@@ -95,7 +95,7 @@ func NewActivities(backendAddress, tmpDir string) (*Activities, error) {
 
 	providerCacheDir := filepath.Join(tofeeTmpDir, "providers") // Cache dir for providers
 
-	log.Info().Str("path", providerCacheDir).Msg("Creating tmp directory")
+	log.Info().Str("path", providerCacheDir).Msg("Preparing shared temporary directory and provider cache")
 	if err := os.MkdirAll(providerCacheDir, 0o755); err != nil {
 		log.Error().Err(err).Msg("Error creating tmp directory")
 		return nil, err
@@ -131,13 +131,11 @@ func newCommandOutput(ctx context.Context, workflowID, updateID, stage string) *
 	output := &commandOutput{
 		stdoutLog: &utils.LineWriter{
 			LogLine: func(line string) {
-				logger.Info("OpenTofu output", "stream", "stdout", "line", line)
 				publishStream(topic, &info, stage, "stdout", line)
 			},
 		},
 		stderrLog: &utils.LineWriter{
 			LogLine: func(line string) {
-				logger.Warn("OpenTofu output", "stream", "stderr", "line", line)
 				publishStream(topic, &info, stage, "stderr", line)
 			},
 		},

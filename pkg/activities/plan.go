@@ -43,7 +43,7 @@ type PlanResult struct {
 
 func (a *Activities) Plan(ctx context.Context, input *PlanInput) (*PlanResult, error) {
 	logger := activity.GetLogger(ctx)
-	logger.Info("Planning workspace")
+	logger.Info("Planning workspace", "workspaceId", input.WorkflowID, "operationId", input.OperationID, "destroy", input.Destroy)
 
 	stopHeartbeat := a.startHeartbeat(ctx)
 	defer stopHeartbeat()
@@ -93,6 +93,7 @@ func (a *Activities) Plan(ctx context.Context, input *PlanInput) (*PlanResult, e
 		return nil, fmt.Errorf("error reading plan dependency lock file: %w", err)
 	}
 
+	logger.Info("OpenTofu plan completed", "hasChanges", result.HasChanges, "eventCount", len(result.Events))
 	return &PlanResult{
 		DependencyLock: dependencyLock,
 		Events:         result.Events,

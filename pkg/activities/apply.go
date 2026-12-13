@@ -38,7 +38,13 @@ type ApplyInput struct {
 
 func (a *Activities) Apply(ctx context.Context, input *ApplyInput) (tofu.UIEvents, error) {
 	logger := activity.GetLogger(ctx)
-	logger.Info("Applying workspace")
+	logger.Info(
+		"Applying workspace",
+		"workspaceId", input.WorkflowID,
+		"operationId", input.OperationID,
+		"savedPlan", len(input.Plan) > 0,
+		"destroy", input.Destroy,
+	)
 
 	stopHeartbeat := a.startHeartbeat(ctx)
 	defer stopHeartbeat()
@@ -90,5 +96,6 @@ func (a *Activities) Apply(ctx context.Context, input *ApplyInput) (tofu.UIEvent
 		)
 	}
 
+	logger.Info("OpenTofu apply completed", "eventCount", len(events))
 	return events, nil
 }

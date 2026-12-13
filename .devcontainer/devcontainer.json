@@ -8,7 +8,10 @@
     "ghcr.io/guiyomh/features/goreleaser:0": {},
     "ghcr.io/devcontainers-extra/features/opentofu:1": {},
     "ghcr.io/devcontainers-extra/features/temporal-cli:1": {},
-    "ghcr.io/mrsimonemms/devcontainers/temporal-mcp:1": {}
+    "ghcr.io/mrsimonemms/devcontainers/temporal-mcp:1": {},
+    "ghcr.io/azutake/devcontainer-features/go-packages-install:0": {
+      "PACKAGES": "github.com/rs/zerolog/cmd/prettylog@latest"
+    }
   },
   "customizations": {
     "vscode": {

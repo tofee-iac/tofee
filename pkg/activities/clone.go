@@ -48,7 +48,7 @@ type CloneResult struct {
 
 func (a *Activities) Clone(ctx context.Context, input *CloneInput) (*CloneResult, error) {
 	logger := activity.GetLogger(ctx)
-	logger.Info("Cloning workspace", "filePath", input.FilePath)
+	logger.Debug("Preparing execution directory", "filePath", input.FilePath, "fromSnapshot", len(input.Snapshot) > 0)
 
 	stopHeartbeat := a.startHeartbeat(ctx)
 	defer stopHeartbeat()

@@ -33,7 +33,7 @@ type InitInput struct {
 
 func (a *Activities) Init(ctx context.Context, input *InitInput) error {
 	logger := activity.GetLogger(ctx)
-	logger.Info("Initialising workspace", "directory", input.Dir)
+	logger.Debug("Initialising workspace", "directory", input.Dir, "workspaceId", input.WorkflowID, "operationId", input.OperationID)
 
 	stopHeartbeat := a.startHeartbeat(ctx)
 	defer stopHeartbeat()
@@ -63,5 +63,6 @@ func (a *Activities) Init(ctx context.Context, input *InitInput) error {
 		)
 	}
 
+	logger.Debug("OpenTofu initialisation completed")
 	return nil
 }

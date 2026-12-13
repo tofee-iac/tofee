@@ -81,6 +81,7 @@ func GetWorkspaceName() (string, error) {
 	data, err := os.ReadFile(workspaceFilePath)
 	if err != nil {
 		if os.IsNotExist(err) {
+			log.Debug().Str("workspace", DefaultWorkspaceName).Msg("No local selection found; using default workspace")
 			return DefaultWorkspaceName, nil
 		}
 		return "", fmt.Errorf("read workspace file: %w", err)
@@ -90,6 +91,7 @@ func GetWorkspaceName() (string, error) {
 	if err := ValidateWorkspaceName(name); err != nil {
 		return "", err
 	}
+	log.Debug().Str("workspace", name).Msg("Read selected workspace")
 	return name, nil
 }
 

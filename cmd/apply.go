@@ -48,6 +48,12 @@ func applyCmd(opts *applyCmdOpts, temporalOpts *temporal.TemporalOpts) func(cmd 
 			planID = args[0]
 		}
 
+		log.Info().
+			Str("workspace", workspaceName).
+			Str("planId", planID).
+			Bool("destroy", opts.Destroy).
+			Bool("autoApprove", opts.AutoApprove).
+			Msg("Apply requested")
 		requireApproval := !opts.AutoApprove && planID == ""
 
 		operation := tofu.OperationApply
@@ -65,12 +71,16 @@ func applyCmd(opts *applyCmdOpts, temporalOpts *temporal.TemporalOpts) func(cmd 
 		}
 
 		if requireApproval {
-			log.Info().Msg("Waiting for approval for plan")
+			log.Info().Str("workspace", workspaceName).Str("planId", planID).Msg("Waiting for interactive approval")
 			if err := confirmApply(cmd, workspaceName, planID, operation); err != nil {
 				return err
 			}
 		} else {
-			log.Info().Str("planId", planID).Msg("Applying without interactive confirmation")
+			log.Info().
+				Str("workspace", workspaceName).
+				Str("planId", planID).
+				Bool("autoApprove", opts.AutoApprove).
+				Msg("Skipping approval: saved plan supplied or automatic approval requested")
 		}
 
 		result, err := updateStackWorkflow[workflows.ApplyResult](
@@ -113,6 +123,7 @@ func confirmApply(cmd *cobra.Command, workspaceName, planID, operation string) e
 	scanner := bufio.NewScanner(cmd.InOrStdin())
 
 	if !scanner.Scan() {
+		log.Warn().Str("workspace", workspaceName).Str("planId", planID).Msg("Approval input unavailable; apply will not be submitted")
 		if err := scanner.Err(); err != nil {
 			return gh.FatalError{
 				Cause: err,
@@ -126,11 +137,13 @@ func confirmApply(cmd *cobra.Command, workspaceName, planID, operation string) e
 	}
 
 	if strings.TrimSpace(scanner.Text()) != "yes" {
+		log.Info().Str("workspace", workspaceName).Str("planId", planID).Msg("Approval declined; apply will not be submitted")
 		return gh.FatalError{
 			Msg: "Operation cancelled.",
 		}
 	}
 
+	log.Info().Str("workspace", workspaceName).Str("planId", planID).Msg("Plan approved")
 	return nil
 }
 
@@ -141,7 +154,7 @@ func ensurePlan(
 	workspaceName, planID string,
 ) (string, error) {
 	if planID != "" {
-		log.Debug().Str("planId", planID).Msg("Plan already exists")
+		log.Info().Str("workspace", workspaceName).Str("planId", planID).Msg("Using supplied saved plan")
 		return planID, nil
 	}
 
@@ -174,6 +187,7 @@ func ensurePlan(
 	}
 
 	if !planned.HasChanges {
+		log.Info().Str("workspace", workspaceName).Msg("Plan has no changes; skipping approval and apply")
 		preview.Operation = tofu.OperationApply
 		if opts.Destroy {
 			preview.Operation = tofu.OperationDestroy

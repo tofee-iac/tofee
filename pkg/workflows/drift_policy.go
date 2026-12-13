@@ -84,6 +84,8 @@ func stackWorkflowConfigureDriftHandler(ctx workflow.Context, state *stackState,
 	info := workflow.GetInfo(ctx)
 	workflowID := info.WorkflowExecution.ID
 
+	logger := workflow.GetLogger(ctx)
+	logger.Info("Drift policy change accepted", "enabled", input != nil)
 	state.DriftPolicyUpdating = true
 	defer func() {
 		state.DriftPolicyUpdating = false
@@ -110,10 +112,23 @@ func stackWorkflowConfigureDriftHandler(ctx workflow.Context, state *stackState,
 	}
 
 	if err := updateStackDriftSchedule(ctx, policy); err != nil {
+		logger.Error("Drift schedule change failed; retaining previous policy", "error", err)
 		return err
 	}
 
 	state.DriftPolicy = policy
+	if policy == nil {
+		logger.Info("Drift detection disabled")
+	} else {
+		logger.Info(
+			"Drift policy configured",
+			"policyId", policy.PolicyID,
+			"mode", policy.Mode,
+			"schedule", policy.Schedule,
+			"jitter", policy.Jitter,
+			"notifyTargets", policy.NotifyTargets,
+		)
+	}
 	return nil
 }
 

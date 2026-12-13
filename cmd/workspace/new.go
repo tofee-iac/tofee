@@ -50,7 +50,7 @@ func newNewCmd(temporalOpts *temporal.TemporalOpts) *cobra.Command {
 			defer c.Close()
 
 			log.Info().
-				Str("workspace-name", workspaceName).
+				Str("workspace", workspaceName).
 				Msg("Creating new workspace")
 
 			workspaceList, err := getWorkflows(cmd.Context(), c, temporalOpts.Namespace, workspaceName)
@@ -89,6 +89,7 @@ func newNewCmd(temporalOpts *temporal.TemporalOpts) *cobra.Command {
 				}
 			}
 
+			log.Info().Str("workspace", workspaceName).Msg("Workspace start requested and local selection saved")
 			fmt.Printf("Created workspace: %s\n", workspaceName)
 
 			return nil

@@ -37,7 +37,7 @@ func (a *Activities) unlock(ctx context.Context, workflowID, workingDir string, 
 		return nil
 	}
 
-	logger.Info("Releasing state lock", "attempt", info.Attempt)
+	logger.Debug("Checking for a previous state lock before retry", "attempt", info.Attempt, "workspaceId", workflowID)
 
 	result, err := activity.GetClient(ctx).QueryWorkflow(ctx, workflowID, "", GetLockIDQuery)
 	if err != nil {
@@ -50,6 +50,7 @@ func (a *Activities) unlock(ctx context.Context, workflowID, workingDir string, 
 	}
 
 	if lockID == "" {
+		logger.Debug("No state lock to recover")
 		return nil
 	}
 
@@ -62,6 +63,7 @@ func (a *Activities) unlock(ctx context.Context, workflowID, workingDir string, 
 
 	err = a.tf.Unlock(ctx, workspaceName, workingDir, lockID, output.Stdout, output.Stderr)
 	if errors.Is(err, tofu.ErrInvalidLockID) {
+		logger.Error("Lock recovery stopped: lock ownership changed", "lockId", lockID, "error", err)
 		return temporal.NewNonRetryableApplicationError(
 			"State lock ID no longer matches. Automatic recovery has stopped.",
 			tofee.TypeInvalidLockID,
@@ -69,5 +71,8 @@ func (a *Activities) unlock(ctx context.Context, workflowID, workingDir string, 
 		)
 	}
 
+	if err == nil {
+		logger.Info("State lock recovered; retry may proceed", "lockId", lockID)
+	}
 	return err
 }
