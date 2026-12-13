@@ -100,6 +100,7 @@ func newPlanCmd(temporalOpts *temporal.TemporalOpts) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:     "plan",
 		Short:   "Generate an execution plan",
+		Args:    cobra.NoArgs,
 		PreRunE: opts.preRunE,
 		RunE:    planCmd(&opts, temporalOpts),
 	}
