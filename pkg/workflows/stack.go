@@ -635,7 +635,11 @@ func getStackWorkflowApplyPlan(ctx workflow.Context, state *stackState, planID s
 			"planRevisionId", savedPlan.RevisionID,
 			"revisionId", state.RevisionID,
 		)
-		return nil, fmt.Errorf("plan is stale")
+		return nil, temporal.NewNonRetryableApplicationError(
+			"Plan is stale. Generate a new plan.",
+			tofee.TypePlanUnavailable,
+			nil,
+		)
 	}
 	if len(savedPlan.Snapshot) == 0 {
 		return nil, temporal.NewNonRetryableApplicationError(

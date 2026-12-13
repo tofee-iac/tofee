@@ -76,6 +76,11 @@ func (t *Tofu) Apply(
 	}
 
 	events, decodeErr := decodeUIEvents(bytes.NewReader(output.Stdout.Bytes()))
+
+	if runErr != nil && planFile != "" {
+		runErr = classifyApplyFailure(events, runErr)
+	}
+
 	return events, errors.Join(runErr, decodeErr)
 }
 
@@ -319,6 +324,33 @@ func Version(ctx context.Context) (string, error) {
 	t := &Tofu{}
 
 	return t.Version(ctx)
+}
+
+func classifyApplyFailure(events UIEvents, cause error) error {
+	for _, event := range events {
+		if event.Type != "diagnostic" {
+			continue
+		}
+
+		var diagnostic struct {
+			Severity string `json:"severity"`
+			Summary  string `json:"summary"`
+		}
+
+		if err := json.Unmarshal(event.Diagnostic, &diagnostic); err != nil {
+			continue
+		}
+		if diagnostic.Severity != "error" {
+			continue
+		}
+
+		switch diagnostic.Summary {
+		case "Saved plan is stale", "Saved plan does not match the given state":
+			return fmt.Errorf("%w: %w", ErrStalePlan, cause)
+		}
+	}
+
+	return cause
 }
 
 func classifyUnlockFailure(events UIEvents, cause error) error {
