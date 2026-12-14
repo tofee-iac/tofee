@@ -404,6 +404,7 @@ func newRootCmd() (cmd *cobra.Command, closeLogger func() error) {
 	rootCmd.AddCommand(
 		newApplyCmd(opts.temporalOpts),
 		newDestroyCmd(opts.temporalOpts),
+		newOutputCmd(opts.temporalOpts),
 		newPlanCmd(opts.temporalOpts),
 		workerCommand,
 		newVersionCmd(),
