@@ -25,9 +25,11 @@ import (
 	"github.com/rs/zerolog/log"
 	"github.com/spf13/cobra"
 	"github.com/spf13/viper"
+	tmprl "github.com/tofee-iac/tofee/pkg/temporal"
 	"github.com/tofee-iac/tofee/pkg/tofu"
 	"github.com/tofee-iac/tofee/pkg/workflows"
 	temporal "github.com/zigflow/helpers"
+	"go.temporal.io/sdk/client"
 )
 
 type applyCmdOpts struct {
@@ -42,6 +44,12 @@ func applyCmd(opts *applyCmdOpts, temporalOpts *temporal.TemporalOpts) func(cmd 
 		if err != nil {
 			return err
 		}
+
+		c, err := tmprl.NewConnection(cmd, temporalOpts)
+		if err != nil {
+			return err
+		}
+		defer c.Close()
 
 		var planID string
 		if len(args) > 0 {
@@ -63,7 +71,7 @@ func applyCmd(opts *applyCmdOpts, temporalOpts *temporal.TemporalOpts) func(cmd 
 		}
 
 		log.Debug().Msg("Ensuring a plan exists that can be approved")
-		planID, err = ensurePlan(cmd, opts, temporalOpts, workspaceName, planID)
+		planID, err = ensurePlan(cmd, opts, c, workspaceName, planID)
 		if err != nil {
 			return err
 		}
@@ -86,7 +94,7 @@ func applyCmd(opts *applyCmdOpts, temporalOpts *temporal.TemporalOpts) func(cmd 
 
 		result, err := updateStackWorkflow[workflows.ApplyResult](
 			cmd,
-			temporalOpts,
+			c,
 			workspaceName,
 			workflows.StackWorkflowApplyUpdate,
 			&workflows.ApplyInput{
@@ -151,7 +159,7 @@ func confirmApply(cmd *cobra.Command, workspaceName, planID, operation string) e
 func ensurePlan(
 	cmd *cobra.Command,
 	opts *applyCmdOpts,
-	temporalOpts *temporal.TemporalOpts,
+	c client.Client,
 	workspaceName, planID string,
 ) (string, error) {
 	if planID != "" {
@@ -163,7 +171,7 @@ func ensurePlan(
 
 	planned, planErr := createPlan(
 		cmd,
-		temporalOpts,
+		c,
 		workspaceName,
 		&workflows.PlanInput{
 			CommonInput: opts.workflowInput(),

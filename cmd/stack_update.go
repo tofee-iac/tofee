@@ -28,21 +28,19 @@ import (
 	gh "github.com/mrsimonemms/golang-helpers"
 	"github.com/rs/zerolog/log"
 	"github.com/spf13/cobra"
-	tmprl "github.com/tofee-iac/tofee/pkg/temporal"
 	"github.com/tofee-iac/tofee/pkg/tofu"
 	"github.com/tofee-iac/tofee/pkg/workflows"
-	temporal "github.com/zigflow/helpers"
 	"go.temporal.io/sdk/client"
 	"go.temporal.io/sdk/contrib/workflowstreams"
 	"go.temporal.io/sdk/converter"
 )
 
-// updateStackWorkflow connects to Temporal, sends an Update to the workspace's
-// stack workflow (starting it if necessary) and waits for the Update result.
-// The client is closed before returning.
+// updateStackWorkflow sends an Update to the workspace's stack workflow,
+// starting it if necessary, and waits for the result.
+// The caller owns the client.
 func updateStackWorkflow[R any](
 	cmd *cobra.Command,
-	temporalOpts *temporal.TemporalOpts,
+	c client.Client,
 	workspaceName, updateName string,
 	input any,
 	onEvent func(tofu.StreamEvent) error,
@@ -50,12 +48,6 @@ func updateStackWorkflow[R any](
 	logger := log.With().Str("workspace", workspaceName).
 		Str("workflowId", workflows.GetWorkflowIDFromWorkspaceName(workspaceName)).
 		Str("updateName", updateName).Logger()
-	c, err := tmprl.NewConnection(cmd, temporalOpts)
-	if err != nil {
-		return nil, err
-	}
-	defer c.Close()
-
 	updateOptions := client.UpdateWorkflowOptions{
 		Args:         []any{input},
 		UpdateName:   updateName,

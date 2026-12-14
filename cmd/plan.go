@@ -21,9 +21,11 @@ import (
 	"github.com/rs/zerolog/log"
 	"github.com/spf13/cobra"
 	"github.com/spf13/viper"
+	tmprl "github.com/tofee-iac/tofee/pkg/temporal"
 	"github.com/tofee-iac/tofee/pkg/tofu"
 	"github.com/tofee-iac/tofee/pkg/workflows"
 	temporal "github.com/zigflow/helpers"
+	"go.temporal.io/sdk/client"
 )
 
 type planCmdOpts struct {
@@ -33,7 +35,7 @@ type planCmdOpts struct {
 
 func createPlan(
 	cmd *cobra.Command,
-	temporalOpts *temporal.TemporalOpts,
+	c client.Client,
 	workspaceName string,
 	input *workflows.PlanInput,
 ) (*workflows.PlanResult, error) {
@@ -47,7 +49,7 @@ func createPlan(
 		Msg("Requesting plan")
 	result, err := updateStackWorkflow[workflows.PlanResult](
 		cmd,
-		temporalOpts,
+		c,
 		workspaceName,
 		workflows.StackWorkflowPlanUpdate,
 		input,
@@ -74,7 +76,13 @@ func planCmd(opts *planCmdOpts, temporalOpts *temporal.TemporalOpts) func(cmd *c
 			return err
 		}
 
-		result, err := createPlan(cmd, temporalOpts, workspaceName, &workflows.PlanInput{
+		c, err := tmprl.NewConnection(cmd, temporalOpts)
+		if err != nil {
+			return err
+		}
+		defer c.Close()
+
+		result, err := createPlan(cmd, c, workspaceName, &workflows.PlanInput{
 			CommonInput: opts.workflowInput(),
 			Destroy:     opts.Destroy,
 		})
