@@ -16,10 +16,64 @@
 
 package tofu
 
-import "errors"
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"slices"
+)
 
 var (
-	ErrInvalidImportCommand = errors.New("invalid import command")
-	ErrInvalidLockID        = errors.New("state lock ID does not match the current lock")
-	ErrStalePlan            = errors.New("saved plan is stale or belongs to a different state")
+	ErrInvalidProviderAddress = errors.New("invalid provider address")
+	ErrInvalidImportCommand   = errors.New("invalid import command")
+	ErrInvalidLockID          = errors.New("state lock ID does not match the current lock")
+	ErrInvalidStateAddress    = errors.New("invalid state address")
+	ErrInvalidStatePush       = errors.New("invalid state push")
+	ErrStalePlan              = errors.New("saved plan is stale or belongs to a different state")
 )
+
+type Diagnostic struct {
+	Severity string `json:"severity"`
+	Summary  string `json:"summary"`
+	Detail   string `json:"detail,omitempty"`
+}
+
+func (events UIEvents) ErrorDiagnostics() []Diagnostic {
+	var diagnostics []Diagnostic
+
+	for _, event := range events {
+		if event.Type != MessageDiagnostic {
+			continue
+		}
+
+		var diagnostic Diagnostic
+		if err := json.Unmarshal(event.Diagnostic, &diagnostic); err != nil {
+			continue
+		}
+		if diagnostic.Severity != DiagnosticSeverityError {
+			continue
+		}
+
+		diagnostics = append(diagnostics, diagnostic)
+	}
+
+	return diagnostics
+}
+
+func classifyDiagnosticFailure(
+	events UIEvents,
+	cause, classification error,
+	summaries ...string,
+) error {
+	if cause == nil {
+		return nil
+	}
+
+	for _, diagnostic := range events.ErrorDiagnostics() {
+		if slices.Contains(summaries, diagnostic.Summary) {
+			return fmt.Errorf("%w: %w", classification, cause)
+		}
+	}
+
+	return cause
+}

@@ -27,6 +27,40 @@ import (
 	"sigs.k8s.io/yaml"
 )
 
+type TFState struct {
+	Version   int               `json:"version"`
+	Resources []TFStateResource `json:"resources"`
+}
+
+type TFStateResource struct {
+	Module string `json:"module"`
+	Mode   string `json:"mode"`
+	Type   string `json:"type"`
+	Name   string `json:"name"`
+
+	Instances []TFStateResourceInstance `json:"instances"`
+}
+
+type TFStateResourceInstance struct {
+	IndexKey json.RawMessage `json:"index_key"`
+	Deposed  string          `json:"deposed"`
+
+	raw json.RawMessage
+}
+
+func (i *TFStateResourceInstance) UnmarshalJSON(data []byte) error {
+	type instance TFStateResourceInstance
+
+	var decoded instance
+	if err := json.Unmarshal(data, &decoded); err != nil {
+		return err
+	}
+
+	*i = TFStateResourceInstance(decoded)
+	i.raw = append(json.RawMessage(nil), data...)
+	return nil
+}
+
 type UIOutput string
 
 type PlanResult struct {
@@ -62,8 +96,28 @@ func (r *UIResult) Render(writer io.Writer, format UIOutput) error {
 			return r.renderFailure(writer)
 		}
 
-		if r.Operation == OperationImport {
+		switch r.Operation {
+		case OperationImport:
 			_, err := fmt.Fprintln(writer, "Import completed.")
+			return err
+
+		case OperationStateReplaceProvider:
+			_, err := fmt.Fprintln(writer, "Provider replacement completed.")
+			return err
+
+		case OperationStateMove:
+			_, err := fmt.Fprintln(writer, "State move completed.")
+			return err
+
+		case OperationStatePush:
+			_, err := fmt.Fprintln(writer, "State push completed.")
+			return err
+
+		case OperationStateRemove:
+			_, err := fmt.Fprintln(
+				writer,
+				"State removal completed. Remote resources were not destroyed.",
+			)
 			return err
 		}
 
@@ -99,6 +153,14 @@ func (r *UIResult) renderFailure(writer io.Writer) error {
 		label = "Destroy"
 	case OperationImport:
 		label = "Import"
+	case OperationStateReplaceProvider:
+		label = "Provider replacement"
+	case OperationStateMove:
+		label = "State move"
+	case OperationStatePush:
+		label = "State push"
+	case OperationStateRemove:
+		label = "State removal"
 	}
 
 	data := fmt.Appendf(nil, "%s failed.\n", label)

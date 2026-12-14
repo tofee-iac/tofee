@@ -19,7 +19,6 @@ package tofu
 import (
 	"bytes"
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -43,9 +42,9 @@ func (t *Tofu) Import(
 		workspaceName,
 		stdout,
 		stderr,
-		"-chdir", workingDir,
+		FlagChdir, workingDir,
 		OperationImport,
-		"-json",
+		FlagJSON,
 		fmt.Sprintf("-lock-timeout=%s", lockTimeout),
 		input.Address,
 		input.ID,
@@ -66,33 +65,16 @@ func (t *Tofu) Import(
 }
 
 func classifyImportFailure(events UIEvents, cause error) error {
-	for _, event := range events {
-		if event.Type != MessageDiagnostic {
-			continue
-		}
-
-		var diagnostic struct {
-			Severity string `json:"severity"`
-			Summary  string `json:"summary"`
-		}
-		if err := json.Unmarshal(event.Diagnostic, &diagnostic); err != nil {
-			continue
-		}
-		if diagnostic.Severity != DiagnosticSeverityError {
-			continue
-		}
-
-		switch diagnostic.Summary {
-		case "Invalid address",
-			"Invalid target resource address",
-			"No OpenTofu configuration files",
-			"No Terraform configuration files",
-			"Import to non-existent module",
-			"Resource already managed by OpenTofu",
-			"Resource already managed by Terraform":
-			return fmt.Errorf("%w: %w", ErrInvalidImportCommand, cause)
-		}
-	}
-
-	return cause
+	return classifyDiagnosticFailure(
+		events,
+		cause,
+		ErrInvalidImportCommand,
+		"Invalid address",
+		"Invalid target resource address",
+		"No OpenTofu configuration files",
+		"No Terraform configuration files",
+		"Import to non-existent module",
+		"Resource already managed by OpenTofu",
+		"Resource already managed by Terraform",
+	)
 }

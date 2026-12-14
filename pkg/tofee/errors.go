@@ -38,7 +38,9 @@ func OperationFailureEvents(err error) (tofu.UIEvents, error) {
 		}
 
 		switch appErr.Type() {
-		case TypeInitFailed, TypePlanFailed, TypeApplyFailed, TypeImportFailed:
+		case TypeInitFailed, TypePlanFailed, TypeApplyFailed,
+			TypeImportFailed, TypeStateRemoveFailed, TypeStateMoveFailed,
+			TypeStatePushFailed, TypeStateReplaceProviderFailed:
 			if !appErr.HasDetails() {
 				return nil, nil
 			}
@@ -63,7 +65,9 @@ func OperationUIError(err error) *tofu.UIError {
 		}
 
 		switch appErr.Type() {
-		case TypeInitFailed, TypePlanFailed, TypeApplyFailed, TypeImportFailed:
+		case TypeInitFailed, TypePlanFailed, TypeApplyFailed,
+			TypeImportFailed, TypeStateRemoveFailed, TypeStateMoveFailed,
+			TypeStatePushFailed, TypeStateReplaceProviderFailed:
 			return &tofu.UIError{
 				Code:    appErr.Type(),
 				Message: appErr.Message(),
@@ -115,8 +119,12 @@ func NewOperationFailureError(
 		fmt.Sprintf("OpenTofu %s failed:\n%s", operation, message),
 		errorType,
 		temporalSDK.ApplicationErrorOptions{
-			NonRetryable: errors.Is(cause, tofu.ErrStalePlan) || errors.Is(cause, tofu.ErrInvalidImportCommand),
-			Cause:        cause,
+			NonRetryable: errors.Is(cause, tofu.ErrStalePlan) ||
+				errors.Is(cause, tofu.ErrInvalidImportCommand) ||
+				errors.Is(cause, tofu.ErrInvalidStateAddress) ||
+				errors.Is(cause, tofu.ErrInvalidStatePush) ||
+				errors.Is(cause, tofu.ErrInvalidProviderAddress),
+			Cause: cause,
 			Details: []any{
 				OperationFailureDetails{Events: events},
 			},
@@ -132,12 +140,7 @@ func diagnosticMessage(events tofu.UIEvents) string {
 			continue
 		}
 
-		var diagnostic struct {
-			Severity string `json:"severity"`
-			Summary  string `json:"summary"`
-			Detail   string `json:"detail"`
-		}
-
+		var diagnostic tofu.Diagnostic
 		if err := json.Unmarshal(event.Diagnostic, &diagnostic); err != nil {
 			continue
 		}

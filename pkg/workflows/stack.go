@@ -18,6 +18,7 @@ package workflows
 
 import (
 	"bytes"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"slices"
@@ -77,13 +78,33 @@ type UnlockResult struct {
 type ApplyInput struct {
 	CommonInput
 
-	Destroy       bool              `json:"destroy,omitempty"`
-	DriftPolicyID string            `json:"driftPolicyId,omitempty"`
-	Import        *tofu.ImportInput `json:"import,omitempty"`
-	PlanID        string            `json:"planId"`
+	Destroy         bool                            `json:"destroy,omitempty"`
+	DriftPolicyID   string                          `json:"driftPolicyId,omitempty"`
+	Import          *tofu.ImportInput               `json:"import,omitempty"`
+	Move            *tofu.StateMoveInput            `json:"move,omitempty"`
+	PlanID          string                          `json:"planId"`
+	Push            *tofu.StatePushInput            `json:"push,omitempty"`
+	RemoveAddresses []string                        `json:"removeAddresses,omitempty"`
+	ReplaceProvider *tofu.StateReplaceProviderInput `json:"replaceProvider,omitempty"`
 }
 
 func (i *ApplyInput) Validate() error {
+	if i.ReplaceProvider != nil {
+		return i.validateStateReplaceProvider()
+	}
+
+	if i.Push != nil {
+		return i.validateStatePush()
+	}
+
+	if i.Move != nil {
+		return i.validateStateMove()
+	}
+
+	if i.RemoveAddresses != nil {
+		return i.validateStateRemoval()
+	}
+
 	if i.Import != nil {
 		// ChatGPT - we don't validate the lock-timeout so I've removed the "return i.CommonInput.Validate()" bit
 		if i.PlanID != "" || i.Destroy || i.DriftPolicyID != "" {
@@ -103,6 +124,58 @@ func (i *ApplyInput) Validate() error {
 	}
 
 	return i.CommonRetryPolicy.Validate()
+}
+
+func (i *ApplyInput) validateStateReplaceProvider() error {
+	if i.ReplaceProvider.From == "" || i.ReplaceProvider.To == "" {
+		return fmt.Errorf("provider replacement requires from and to addresses")
+	}
+	if i.PlanID != "" || i.Destroy || i.Import != nil ||
+		i.DriftPolicyID != "" || i.Move != nil || i.Push != nil ||
+		i.RemoveAddresses != nil {
+		return fmt.Errorf("provider replacement cannot be combined with another operation")
+	}
+
+	return i.ValidateOptions()
+}
+
+func (i *ApplyInput) validateStateMove() error {
+	if i.Move.Source == "" || i.Move.Destination == "" {
+		return fmt.Errorf("state move requires source and destination addresses")
+	}
+	if i.PlanID != "" || i.Destroy || i.Import != nil ||
+		i.DriftPolicyID != "" || i.RemoveAddresses != nil {
+		return fmt.Errorf("state move cannot be combined with another operation")
+	}
+
+	return i.ValidateOptions()
+}
+
+func (i *ApplyInput) validateStatePush() error {
+	if i.PlanID != "" || i.Destroy || i.Import != nil ||
+		i.DriftPolicyID != "" || i.Move != nil || i.RemoveAddresses != nil {
+		return fmt.Errorf("state push cannot be combined with another operation")
+	}
+	if !json.Valid(i.Push.State) {
+		return fmt.Errorf("state push requires a valid JSON state document")
+	}
+
+	return i.ValidateOptions()
+}
+
+func (i *ApplyInput) validateStateRemoval() error {
+	if len(i.RemoveAddresses) == 0 {
+		return fmt.Errorf("state removal requires at least one address")
+	}
+	if i.PlanID != "" || i.Destroy || i.Import != nil || i.DriftPolicyID != "" {
+		return fmt.Errorf("state removal cannot be combined with another operation")
+	}
+
+	if slices.Contains(i.RemoveAddresses, "") {
+		return fmt.Errorf("state removal addresses must not be empty")
+	}
+
+	return i.ValidateOptions()
 }
 
 type ApplyResult struct {
@@ -558,22 +631,9 @@ func stackWorkflowApplyUpdateHandler(ctx workflow.Context, state *stackState, in
 		WaitForCancellation: true,
 	})
 
-	var savedPlan *activities.GetPlanResult
-
-	cloneInput := activities.CloneInput{
-		FilePath: input.FilePath,
-	}
-
-	if input.PlanID != "" {
-		var err error
-		savedPlan, err = getStackWorkflowApplyPlan(ctx, state, input.PlanID, input.Destroy)
-		if err != nil {
-			return nil, err
-		}
-
-		cloneInput = activities.CloneInput{
-			Snapshot: savedPlan.Snapshot,
-		}
+	cloneInput, savedPlan, err := resolveStackWorkflowApplySource(ctx, state, input)
+	if err != nil {
+		return nil, err
 	}
 
 	logger.Info("Running clone activity")
@@ -592,12 +652,16 @@ func stackWorkflowApplyUpdateHandler(ctx workflow.Context, state *stackState, in
 
 	logger.Info("Running apply activity")
 	applyInput := activities.ApplyInput{
-		Destroy:     input.Destroy && savedPlan == nil,
-		Dir:         cloneResult.Dir,
-		Import:      input.Import,
-		LockTimeout: input.LockTimeout,
-		OperationID: operationID,
-		WorkflowID:  workflowID,
+		Destroy:         input.Destroy && savedPlan == nil,
+		Dir:             cloneResult.Dir,
+		Import:          input.Import,
+		LockTimeout:     input.LockTimeout,
+		Move:            input.Move,
+		OperationID:     operationID,
+		Push:            input.Push,
+		RemoveAddresses: input.RemoveAddresses,
+		ReplaceProvider: input.ReplaceProvider,
+		WorkflowID:      workflowID,
 	}
 
 	if savedPlan != nil {
@@ -619,6 +683,39 @@ func stackWorkflowApplyUpdateHandler(ctx workflow.Context, state *stackState, in
 	return &ApplyResult{
 		Events: events,
 	}, nil
+}
+
+func resolveStackWorkflowApplySource(
+	ctx workflow.Context,
+	state *stackState,
+	input *ApplyInput,
+) (activities.CloneInput, *activities.GetPlanResult, error) {
+	var savedPlan *activities.GetPlanResult
+
+	cloneInput := activities.CloneInput{
+		FilePath: input.FilePath,
+	}
+
+	if input.RemoveAddresses != nil || input.Move != nil ||
+		input.Push != nil || input.ReplaceProvider != nil {
+		cloneInput = activities.CloneInput{
+			Snapshot: state.Snapshot,
+		}
+	}
+
+	if input.PlanID != "" {
+		var err error
+		savedPlan, err = getStackWorkflowApplyPlan(ctx, state, input.PlanID, input.Destroy)
+		if err != nil {
+			return activities.CloneInput{}, nil, err
+		}
+
+		cloneInput = activities.CloneInput{
+			Snapshot: savedPlan.Snapshot,
+		}
+	}
+
+	return cloneInput, savedPlan, nil
 }
 
 func stackWorkflowGetLockIDQueryHandler(state *stackState) (string, error) {
@@ -788,6 +885,12 @@ func stackWorkflowApplyUpdateValidator(ctx workflow.Context, state *stackState, 
 
 	if err := input.Validate(); err != nil {
 		return err
+	}
+
+	if (input.RemoveAddresses != nil || input.Move != nil ||
+		input.Push != nil || input.ReplaceProvider != nil) &&
+		len(state.Snapshot) == 0 {
+		return fmt.Errorf("workspace has no configuration snapshot for state mutation")
 	}
 
 	if input.DriftPolicyID != "" {

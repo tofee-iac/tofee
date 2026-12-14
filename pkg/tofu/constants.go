@@ -28,6 +28,11 @@ const (
 	OperationApply   = "apply"
 	OperationDestroy = "destroy"
 	OperationImport  = "import"
+
+	OperationStateReplaceProvider = "state replace-provider"
+	OperationStateMove            = "state mv"
+	OperationStatePush            = "state push"
+	OperationStateRemove          = "state rm"
 )
 
 // OpenTofu's JSON UI message names are defined in its internal/command/views/json
@@ -53,7 +58,10 @@ const (
 	ActionNoOp = "noop"
 )
 
-const ResourceModeManaged = "managed"
+const (
+	ResourceModeManaged = "managed"
+	ResourceModeData    = "data"
+)
 
 const (
 	StatusSucceeded = "succeeded"
@@ -71,6 +79,20 @@ const (
 	ErroredStateFile   = "errored.tfstate"
 )
 
+const (
+	CommandStateReplaceProvider = "replace-provider"
+	CommandState                = "state"
+	CommandStateMove            = "mv"
+	CommandStatePush            = "push"
+	CommandStateRemove          = "rm"
+)
+
+const (
+	FlagAutoApprove = "-auto-approve"
+	FlagChdir       = "-chdir"
+	FlagJSON        = "-json"
+)
+
 // ExitCodeChanges is returned by plan -detailed-exitcode when changes are present.
 const ExitCodeChanges = 2
 
@@ -82,3 +104,5 @@ var OutputTypes = []UIOutput{
 	OutputJSON,
 	OutputYAML,
 }
+
+const PushedStateFile = "tofee-push.tfstate"

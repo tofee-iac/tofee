@@ -53,15 +53,15 @@ func (t *Tofu) Apply(
 	}
 
 	args := []string{
-		"-chdir",
+		FlagChdir,
 		workingDir,
 		OperationApply,
-		"-json",
+		FlagJSON,
 		fmt.Sprintf("-lock-timeout=%s", lockTimeout),
 	}
 
 	if planFile == "" {
-		args = append(args, "-auto-approve")
+		args = append(args, FlagAutoApprove)
 		if destroy {
 			args = append(args, "-destroy")
 		}
@@ -93,7 +93,7 @@ func (t *Tofu) Init(ctx context.Context, workspaceName, workingDir string, stdou
 		workspaceName,
 		stdout,
 		stderr,
-		"-chdir", workingDir,
+		FlagChdir, workingDir,
 		OperationInit,
 		"-no-color", //nolint:misspell // OpenTofu flag spelling.
 	)
@@ -114,9 +114,9 @@ func (t *Tofu) Plan(
 	planFile := filepath.Join(outDir, PlanFile)
 
 	args := []string{
-		"-chdir", workingDir,
+		FlagChdir, workingDir,
 		OperationPlan,
-		"-json",
+		FlagJSON,
 		"-detailed-exitcode",
 		"-out", planFile,
 		fmt.Sprintf("-lock-timeout=%s", lockTimeout),
@@ -183,9 +183,9 @@ func (t *Tofu) Unlock(
 		workspaceName,
 		stdout,
 		stderr,
-		"-chdir", workingDir,
+		FlagChdir, workingDir,
 		"force-unlock",
-		"-json",
+		FlagJSON,
 		"-force", lockID,
 	)
 	if err := ctx.Err(); err != nil {
@@ -209,7 +209,7 @@ func (t *Tofu) Unlock(
 }
 
 func (t *Tofu) Version(ctx context.Context) (string, error) {
-	output, err := t.tofuCmd(ctx, "", nil, nil, "version", "-json")
+	output, err := t.tofuCmd(ctx, "", nil, nil, "version", FlagJSON)
 	if err != nil {
 		return "", fmt.Errorf("error getting tofu version: %w", err)
 	}
@@ -299,13 +299,7 @@ func New(backendAddress, providerCache string) (*Tofu, error) {
 }
 
 func HasManagedResources(data []byte) (bool, error) {
-	var state struct {
-		Version   int `json:"version"`
-		Resources []struct {
-			Mode      string            `json:"mode"`
-			Instances []json.RawMessage `json:"instances"`
-		} `json:"resources"`
-	}
+	var state TFState
 
 	if len(data) > 0 {
 		if err := json.Unmarshal(data, &state); err != nil {
@@ -333,30 +327,13 @@ func Version(ctx context.Context) (string, error) {
 }
 
 func classifyApplyFailure(events UIEvents, cause error) error {
-	for _, event := range events {
-		if event.Type != MessageDiagnostic {
-			continue
-		}
-
-		var diagnostic struct {
-			Severity string `json:"severity"`
-			Summary  string `json:"summary"`
-		}
-
-		if err := json.Unmarshal(event.Diagnostic, &diagnostic); err != nil {
-			continue
-		}
-		if diagnostic.Severity != DiagnosticSeverityError {
-			continue
-		}
-
-		switch diagnostic.Summary {
-		case "Saved plan is stale", "Saved plan does not match the given state":
-			return fmt.Errorf("%w: %w", ErrStalePlan, cause)
-		}
-	}
-
-	return cause
+	return classifyDiagnosticFailure(
+		events,
+		cause,
+		ErrStalePlan,
+		"Saved plan is stale",
+		"Saved plan does not match the given state",
+	)
 }
 
 func classifyUnlockFailure(events UIEvents, cause error) error {
@@ -364,25 +341,7 @@ func classifyUnlockFailure(events UIEvents, cause error) error {
 
 	var messages []string
 
-	for _, event := range events {
-		if event.Type != MessageDiagnostic {
-			continue
-		}
-
-		var diagnostic struct {
-			Severity string `json:"severity"`
-			Summary  string `json:"summary"`
-			Detail   string `json:"detail"`
-		}
-
-		if err := json.Unmarshal(event.Diagnostic, &diagnostic); err != nil {
-			continue
-		}
-
-		if diagnostic.Severity != DiagnosticSeverityError {
-			continue
-		}
-
+	for _, diagnostic := range events.ErrorDiagnostics() {
 		summary := strings.TrimSpace(diagnostic.Summary)
 
 		// Specific to our HTTP backend: UNLOCK returns 409 for an ID mismatch.

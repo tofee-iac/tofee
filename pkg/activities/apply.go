@@ -29,14 +29,18 @@ import (
 )
 
 type ApplyInput struct {
-	Destroy     bool              `json:"destroy,omitempty"`
-	Dir         string            `json:"directory"`
-	Import      *tofu.ImportInput `json:"import,omitempty"`
-	LockTimeout time.Duration     `json:"lockTimeout,omitempty"`
-	OperationID string            `json:"operationId"`
-	PlanFile    string            `json:"planFile"`
-	Plan        []byte            `json:"plan,omitempty"`
-	WorkflowID  string            `json:"workflowId"`
+	Destroy         bool                            `json:"destroy,omitempty"`
+	Dir             string                          `json:"directory"`
+	Import          *tofu.ImportInput               `json:"import,omitempty"`
+	LockTimeout     time.Duration                   `json:"lockTimeout,omitempty"`
+	Move            *tofu.StateMoveInput            `json:"move,omitempty"`
+	OperationID     string                          `json:"operationId"`
+	PlanFile        string                          `json:"planFile"`
+	Plan            []byte                          `json:"plan,omitempty"`
+	Push            *tofu.StatePushInput            `json:"push,omitempty"`
+	RemoveAddresses []string                        `json:"removeAddresses,omitempty"`
+	ReplaceProvider *tofu.StateReplaceProviderInput `json:"replaceProvider,omitempty"`
+	WorkflowID      string                          `json:"workflowId"`
 }
 
 func (a *Activities) Apply(ctx context.Context, input *ApplyInput) (tofu.UIEvents, error) {
@@ -48,6 +52,10 @@ func (a *Activities) Apply(ctx context.Context, input *ApplyInput) (tofu.UIEvent
 		"savedPlan", len(input.Plan) > 0,
 		"destroy", input.Destroy,
 		"import", input.Import != nil,
+		"removeAddressCount", len(input.RemoveAddresses),
+		"move", input.Move != nil,
+		"push", input.Push != nil,
+		"replaceProvider", input.ReplaceProvider != nil,
 	)
 
 	stopHeartbeat := a.startHeartbeat(ctx)
@@ -67,6 +75,23 @@ func (a *Activities) Apply(ctx context.Context, input *ApplyInput) (tofu.UIEvent
 	if input.Import != nil {
 		operation = tofu.OperationImport
 		errorType = tofee.TypeImportFailed
+	}
+	if input.RemoveAddresses != nil {
+		operation = tofu.OperationStateRemove
+		errorType = tofee.TypeStateRemoveFailed
+	}
+	if input.Move != nil {
+		operation = tofu.OperationStateMove
+		errorType = tofee.TypeStateMoveFailed
+	}
+	if input.Push != nil {
+		operation = tofu.OperationStatePush
+		errorType = tofee.TypeStatePushFailed
+	}
+
+	if input.ReplaceProvider != nil {
+		operation = tofu.OperationStateReplaceProvider
+		errorType = tofee.TypeStateReplaceProviderFailed
 	}
 
 	output := newCommandOutput(ctx, input.WorkflowID, input.OperationID, operation)
@@ -98,7 +123,11 @@ func (a *Activities) Apply(ctx context.Context, input *ApplyInput) (tofu.UIEvent
 		)
 	}
 
-	logger.Info("OpenTofu apply completed", "eventCount", len(events))
+	logger.Info(
+		"OpenTofu operation completed",
+		"operation", operation,
+		"eventCount", len(events),
+	)
 	return events, nil
 }
 
@@ -114,6 +143,54 @@ func (a *Activities) executeApply(
 			workspaceName,
 			input.Dir,
 			input.Import,
+			input.LockTimeout,
+			output.Stdout,
+			output.Stderr,
+		)
+	}
+
+	if input.Push != nil {
+		return a.tf.StatePush(
+			ctx,
+			workspaceName,
+			input.Dir,
+			input.Push,
+			input.LockTimeout,
+			output.Stdout,
+			output.Stderr,
+		)
+	}
+
+	if input.RemoveAddresses != nil {
+		return a.tf.StateRemove(
+			ctx,
+			workspaceName,
+			input.Dir,
+			input.RemoveAddresses,
+			input.LockTimeout,
+			output.Stdout,
+			output.Stderr,
+		)
+	}
+
+	if input.Move != nil {
+		return a.tf.StateMove(
+			ctx,
+			workspaceName,
+			input.Dir,
+			input.Move,
+			input.LockTimeout,
+			output.Stdout,
+			output.Stderr,
+		)
+	}
+
+	if input.ReplaceProvider != nil {
+		return a.tf.StateReplaceProvider(
+			ctx,
+			workspaceName,
+			input.Dir,
+			input.ReplaceProvider,
 			input.LockTimeout,
 			output.Stdout,
 			output.Stderr,
