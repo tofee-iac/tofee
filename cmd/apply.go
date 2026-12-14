@@ -34,8 +34,9 @@ import (
 
 type applyCmdOpts struct {
 	commonOpts
-	AutoApprove bool
-	Destroy     bool
+	AutoApprove     bool
+	Destroy         bool
+	DeleteWorkspace bool
 }
 
 func applyCmd(opts *applyCmdOpts, temporalOpts *temporal.TemporalOpts) func(cmd *cobra.Command, args []string) error {
@@ -62,6 +63,7 @@ func applyCmd(opts *applyCmdOpts, temporalOpts *temporal.TemporalOpts) func(cmd 
 			Bool("destroy", opts.Destroy).
 			Bool("autoApprove", opts.AutoApprove).
 			Dur("lockTimeout", opts.LockTimeout).
+			Bool("deleteWorkspace", opts.DeleteWorkspace).
 			Msg("Apply requested")
 		requireApproval := !opts.AutoApprove && planID == ""
 
@@ -76,7 +78,7 @@ func applyCmd(opts *applyCmdOpts, temporalOpts *temporal.TemporalOpts) func(cmd 
 			return err
 		}
 		if planID == "" {
-			return nil
+			return opts.deleteWorkspaceIfRequested(cmd, c, workspaceName)
 		}
 
 		if requireApproval {
@@ -113,7 +115,11 @@ func applyCmd(opts *applyCmdOpts, temporalOpts *temporal.TemporalOpts) func(cmd 
 			uiResult.Events = result.Events
 		}
 
-		return opts.renderResult(cmd, uiResult, err)
+		if err := opts.renderResult(cmd, uiResult, err); err != nil {
+			return err
+		}
+
+		return opts.deleteWorkspaceIfRequested(cmd, c, workspaceName)
 	}
 }
 
