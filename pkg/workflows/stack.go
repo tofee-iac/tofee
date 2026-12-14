@@ -555,7 +555,7 @@ func stackWorkflowApplyUpdateHandler(ctx workflow.Context, state *stackState, in
 
 	if input.PlanID != "" {
 		var err error
-		savedPlan, err = getStackWorkflowApplyPlan(ctx, state, input.PlanID)
+		savedPlan, err = getStackWorkflowApplyPlan(ctx, state, input.PlanID, input.Destroy)
 		if err != nil {
 			return nil, err
 		}
@@ -581,7 +581,7 @@ func stackWorkflowApplyUpdateHandler(ctx workflow.Context, state *stackState, in
 
 	logger.Info("Running apply activity")
 	applyInput := activities.ApplyInput{
-		Destroy:     input.Destroy,
+		Destroy:     input.Destroy && savedPlan == nil,
 		Dir:         cloneResult.Dir,
 		LockTimeout: input.LockTimeout,
 		OperationID: operationID,
@@ -617,8 +617,9 @@ func stackWorkflowGetLockIDQueryHandler(state *stackState) (string, error) {
 	return state.LockInfo.ID, nil
 }
 
-func getStackWorkflowApplyPlan(ctx workflow.Context, state *stackState, planID string) (*activities.GetPlanResult, error) {
-	workflow.GetLogger(ctx).Info("Querying existing plan", "planId", planID)
+func getStackWorkflowApplyPlan(ctx workflow.Context, state *stackState, planID string, destroy bool) (*activities.GetPlanResult, error) {
+	logger := workflow.GetLogger(ctx)
+	logger.Info("Querying existing plan", "planId", planID)
 
 	var savedPlan *activities.GetPlanResult
 	if err := workflow.ExecuteActivity(ctx, a.GetPlan, activities.GetPlanInput{PlanID: planID}).Get(ctx, &savedPlan); err != nil {
@@ -626,11 +627,11 @@ func getStackWorkflowApplyPlan(ctx workflow.Context, state *stackState, planID s
 	}
 
 	if savedPlan.WorkflowID != workflow.GetInfo(ctx).WorkflowExecution.ID {
-		workflow.GetLogger(ctx).Warn("Rejecting plan from another workspace", "planId", planID, "owningWorkflowId", savedPlan.WorkflowID)
+		logger.Warn("Rejecting plan from another workspace", "planId", planID, "owningWorkflowId", savedPlan.WorkflowID)
 		return nil, fmt.Errorf("plan belongs to another workspace")
 	}
 	if savedPlan.RevisionID == nil || state.RevisionID == nil || savedPlan.RevisionID.Compare(*state.RevisionID) != 0 {
-		workflow.GetLogger(ctx).Warn(
+		logger.Warn(
 			"Rejecting stale saved plan",
 			"planId", planID,
 			"planRevisionId", savedPlan.RevisionID,
@@ -645,6 +646,19 @@ func getStackWorkflowApplyPlan(ctx workflow.Context, state *stackState, planID s
 	if len(savedPlan.Snapshot) == 0 {
 		return nil, temporal.NewNonRetryableApplicationError(
 			"Plan configuration snapshot is missing. Generate a new plan.",
+			tofee.TypeInvalidPlan,
+			nil,
+		)
+	}
+
+	if destroy && !savedPlan.Destroy {
+		logger.Warn(
+			"Rejecting ordinary apply plan for destroy",
+			"planId", planID,
+		)
+
+		return nil, temporal.NewNonRetryableApplicationError(
+			"Cannot destroy using an ordinary apply plan. Generate a destroy plan first.",
 			tofee.TypeInvalidPlan,
 			nil,
 		)

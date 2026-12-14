@@ -29,4 +29,4 @@ fi
 planID=$(jq -er '.planId // empty' <<< "$plan")
 
 echo "Applying destroy plan \"${planID}\""
-go run ../../ destroy --delete-workspace "${planID}"
+go run ../../ destroy "${planID}" --delete-workspace

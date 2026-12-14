@@ -101,7 +101,7 @@ func applyCmd(opts *applyCmdOpts, temporalOpts *temporal.TemporalOpts) func(cmd 
 			workflows.StackWorkflowApplyUpdate,
 			&workflows.ApplyInput{
 				CommonInput: opts.workflowInput(),
-				Destroy:     opts.Destroy && planID == "",
+				Destroy:     opts.Destroy,
 				PlanID:      planID,
 			},
 			renderStreamEvent(cmd.ErrOrStderr()),

@@ -37,9 +37,9 @@ func newDestroyCmd(temporalOpts *temporal.TemporalOpts) *cobra.Command {
 	}
 
 	cmd := &cobra.Command{
-		Use:     "destroy",
+		Use:     "destroy [plan-id]",
 		Short:   "Destroy previously-created infrastructure",
-		Args:    cobra.NoArgs,
+		Args:    cobra.MaximumNArgs(1),
 		PreRunE: opts.preRunE,
 		RunE:    applyCmd(&opts, temporalOpts),
 	}
