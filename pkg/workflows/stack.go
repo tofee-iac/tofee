@@ -810,12 +810,15 @@ func stackWorkflowDeleteUpdateHandler(ctx workflow.Context, state *stackState, i
 }
 
 func stackWorkflowPlanUpdateHandler(ctx workflow.Context, state *stackState, input *PlanInput) (*PlanResult, error) {
+	logger := workflow.GetLogger(ctx)
+
 	if err := checkChangeCanBeMade(ctx, state); err != nil {
 		return nil, err
 	}
 
 	revisionID := state.RevisionID
-	child, err := startPlanWorkflow(ctx, &PlanState{
+
+	planState := &PlanState{
 		WorkflowID:    workflow.GetInfo(ctx).WorkflowExecution.ID,
 		RevisionID:    revisionID,
 		Destroy:       input.Destroy,
@@ -823,7 +826,29 @@ func stackWorkflowPlanUpdateHandler(ctx workflow.Context, state *stackState, inp
 		OperationID:   workflow.GetCurrentUpdateInfo(ctx).ID,
 		RetryPolicy:   input.RetryPolicy(),
 		CommonTimeout: input.CommonTimeout,
-	})
+	}
+
+	if input.Destroy {
+		if len(state.Snapshot) == 0 {
+			// Ensure we use the snapshot to delete the resources
+			return nil, temporal.NewNonRetryableApplicationError(
+				"Workspace has no successfully applied configuration snapshot",
+				tofee.TypeSnapshotUnavailable,
+				nil,
+			)
+		}
+
+		planState.FilePath = ""
+		planState.Snapshot = state.Snapshot
+
+		logger.Info(
+			"Creating plan from workspace snapshot",
+			"revisionId", revisionID,
+			"destroy", input.Destroy,
+		)
+	}
+
+	child, err := startPlanWorkflow(ctx, planState)
 	if err != nil {
 		return nil, err
 	}

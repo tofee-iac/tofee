@@ -81,6 +81,10 @@ func (c *commonOpts) addFlags(cmd *cobra.Command) {
 		viper.GetString("file_path"), "Path to Terraform files",
 	)
 
+	c.addExecutionFlags(cmd)
+}
+
+func (c *commonOpts) addExecutionFlags(cmd *cobra.Command) {
 	cmd.Flags().DurationVar(
 		&c.LockTimeout, "lock-timeout",
 		viper.GetDuration("lock_timeout"), "Maximum time to wait to acquire the state lock; zero disables waiting",
@@ -126,14 +130,48 @@ func (c *commonOpts) addFlags(cmd *cobra.Command) {
 	)
 }
 
-func (c *commonOpts) preRunE(cmd *cobra.Command, args []string) error {
-	if len(args) == 0 {
+func (c *commonOpts) prepareFilePath(cmd *cobra.Command, args []string) error {
+	destroy := false
+	if cmd.Flags().Lookup("destroy") != nil {
+		var err error
+		destroy, err = cmd.Flags().GetBool("destroy")
+		if err != nil {
+			return err
+		}
+	}
+
+	ignoreFilePath := destroy || len(args) > 0
+
+	if ignoreFilePath {
+		if cmd.Flags().Changed("file-path") {
+			message := "--file-path is ignored when applying a saved plan; using the plan's configuration snapshot."
+			if destroy {
+				message = "--file-path is ignored with --destroy; using the workspace's stored configuration snapshot."
+			}
+
+			log.Warn().Msg(message)
+
+			if _, err := fmt.Fprintf(cmd.ErrOrStderr(), "Warning: %s\n", message); err != nil {
+				return fmt.Errorf("write file-path warning: %w", err)
+			}
+		}
+
+		c.FilePath = ""
+	} else if cmd.Flags().Lookup("file-path") != nil {
 		f, err := checkFilePathValid(c.FilePath)
 		if err != nil {
 			return err
 		}
 
 		c.FilePath = *f
+	}
+
+	return nil
+}
+
+func (c *commonOpts) preRunE(cmd *cobra.Command, args []string) error {
+	if err := c.prepareFilePath(cmd, args); err != nil {
+		return err
 	}
 
 	if !slices.Contains(tofu.OutputTypes, tofu.UIOutput(c.Output)) {
@@ -163,7 +201,7 @@ func (c *commonOpts) preRunE(cmd *cobra.Command, args []string) error {
 		return fmt.Errorf("retry-backoff must be greater than or equal to one")
 	}
 
-	return c.Validate()
+	return c.ValidateOptions()
 }
 
 func (c *commonOpts) renderResult(cmd *cobra.Command, result *tofu.UIResult, operationErr error) error {

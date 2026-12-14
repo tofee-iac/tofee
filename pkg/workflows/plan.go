@@ -44,6 +44,14 @@ type PlanInput struct {
 	Destroy bool `json:"destroy,omitempty"`
 }
 
+func (i PlanInput) Validate() error {
+	if i.Destroy {
+		return i.ValidateOptions()
+	}
+
+	return i.CommonInput.Validate()
+}
+
 type PlanResult struct {
 	Events     tofu.UIEvents `json:"events"`
 	WorkflowID string        `json:"workflowId"`

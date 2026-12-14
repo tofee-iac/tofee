@@ -14,6 +14,19 @@
 # limitations under the License.
 
 
-set -e
+set -euo pipefail
 
-LOG_LEVEL=debug go run ../../ destroy --auto-approve
+export LOG_LEVEL=debug
+
+echo "Planning destruction"
+plan=$(go run ../../ plan --destroy -o json)
+
+if jq -e '.hasChanges == false' >/dev/null <<< "$plan"; then
+  echo "No changes."
+  exit 0
+fi
+
+planID=$(jq -er '.planId // empty' <<< "$plan")
+
+echo "Applying plan \"${planID}\""
+go run ../../ apply "${planID}"

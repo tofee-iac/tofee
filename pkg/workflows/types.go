@@ -36,6 +36,10 @@ func (c CommonInput) Validate() error {
 		return fmt.Errorf("file path is required")
 	}
 
+	return c.ValidateOptions()
+}
+
+func (c CommonInput) ValidateOptions() error {
 	if err := c.CommonTimeout.Validate(); err != nil {
 		return err
 	}

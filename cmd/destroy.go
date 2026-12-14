@@ -35,7 +35,7 @@ func newDestroyCmd(temporalOpts *temporal.TemporalOpts) *cobra.Command {
 		RunE:    applyCmd(&opts, temporalOpts),
 	}
 
-	opts.addFlags(cmd)
+	opts.addExecutionFlags(cmd)
 
 	cmd.Flags().BoolVar(
 		&opts.AutoApprove, "auto-approve",

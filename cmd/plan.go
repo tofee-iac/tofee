@@ -114,7 +114,7 @@ func newPlanCmd(temporalOpts *temporal.TemporalOpts) *cobra.Command {
 
 	cmd.Flags().BoolVar(
 		&opts.Destroy, "destroy",
-		viper.GetBool("destroy"), "Create a plan to destroy all resources managed by this configuration.",
+		viper.GetBool("destroy"), "Create a destroy plan using the workspace's stored configuration snapshot; --file-path is ignored",
 	)
 
 	return cmd
