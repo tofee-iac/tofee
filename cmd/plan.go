@@ -106,6 +106,7 @@ func newPlanCmd(temporalOpts *temporal.TemporalOpts) *cobra.Command {
 	}
 
 	cmd.AddCommand(
+		newPlanExportCmd(temporalOpts),
 		newPlanListCmd(temporalOpts),
 	)
 
