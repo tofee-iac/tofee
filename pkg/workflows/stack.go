@@ -77,12 +77,23 @@ type UnlockResult struct {
 type ApplyInput struct {
 	CommonInput
 
-	Destroy       bool   `json:"destroy,omitempty"`
-	DriftPolicyID string `json:"driftPolicyId,omitempty"`
-	PlanID        string `json:"planId"`
+	Destroy       bool              `json:"destroy,omitempty"`
+	DriftPolicyID string            `json:"driftPolicyId,omitempty"`
+	Import        *tofu.ImportInput `json:"import,omitempty"`
+	PlanID        string            `json:"planId"`
 }
 
 func (i *ApplyInput) Validate() error {
+	if i.Import != nil {
+		// ChatGPT - we don't validate the lock-timeout so I've removed the "return i.CommonInput.Validate()" bit
+		if i.PlanID != "" || i.Destroy || i.DriftPolicyID != "" {
+			return fmt.Errorf("import cannot be combined with a saved plan, destroy or automatic drift apply")
+		}
+		if i.Import.Address == "" || i.Import.ID == "" {
+			return fmt.Errorf("import requires a resource address and ID")
+		}
+	}
+
 	if i.PlanID == "" {
 		return i.CommonInput.Validate()
 	}
@@ -583,6 +594,7 @@ func stackWorkflowApplyUpdateHandler(ctx workflow.Context, state *stackState, in
 	applyInput := activities.ApplyInput{
 		Destroy:     input.Destroy && savedPlan == nil,
 		Dir:         cloneResult.Dir,
+		Import:      input.Import,
 		LockTimeout: input.LockTimeout,
 		OperationID: operationID,
 		WorkflowID:  workflowID,

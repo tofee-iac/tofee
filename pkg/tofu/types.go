@@ -62,6 +62,11 @@ func (r *UIResult) Render(writer io.Writer, format UIOutput) error {
 			return r.renderFailure(writer)
 		}
 
+		if r.Operation == OperationImport {
+			_, err := fmt.Fprintln(writer, "Import completed.")
+			return err
+		}
+
 		return r.renderTable(writer)
 
 	case OutputJSON:
@@ -92,6 +97,8 @@ func (r *UIResult) renderFailure(writer io.Writer) error {
 		label = "Apply"
 	case OperationDestroy:
 		label = "Destroy"
+	case OperationImport:
+		label = "Import"
 	}
 
 	data := fmt.Appendf(nil, "%s failed.\n", label)

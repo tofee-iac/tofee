@@ -19,6 +19,7 @@ package tofu
 import "errors"
 
 var (
-	ErrInvalidLockID = errors.New("state lock ID does not match the current lock")
-	ErrStalePlan     = errors.New("saved plan is stale or belongs to a different state")
+	ErrInvalidImportCommand = errors.New("invalid import command")
+	ErrInvalidLockID        = errors.New("state lock ID does not match the current lock")
+	ErrStalePlan            = errors.New("saved plan is stale or belongs to a different state")
 )

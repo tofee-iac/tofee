@@ -27,6 +27,7 @@ const (
 	OperationPlan    = "plan"
 	OperationApply   = "apply"
 	OperationDestroy = "destroy"
+	OperationImport  = "import"
 )
 
 // OpenTofu's JSON UI message names are defined in its internal/command/views/json

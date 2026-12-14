@@ -38,7 +38,7 @@ func OperationFailureEvents(err error) (tofu.UIEvents, error) {
 		}
 
 		switch appErr.Type() {
-		case TypeInitFailed, TypePlanFailed, TypeApplyFailed:
+		case TypeInitFailed, TypePlanFailed, TypeApplyFailed, TypeImportFailed:
 			if !appErr.HasDetails() {
 				return nil, nil
 			}
@@ -63,7 +63,7 @@ func OperationUIError(err error) *tofu.UIError {
 		}
 
 		switch appErr.Type() {
-		case TypeInitFailed, TypePlanFailed, TypeApplyFailed:
+		case TypeInitFailed, TypePlanFailed, TypeApplyFailed, TypeImportFailed:
 			return &tofu.UIError{
 				Code:    appErr.Type(),
 				Message: appErr.Message(),
@@ -115,7 +115,7 @@ func NewOperationFailureError(
 		fmt.Sprintf("OpenTofu %s failed:\n%s", operation, message),
 		errorType,
 		temporalSDK.ApplicationErrorOptions{
-			NonRetryable: errors.Is(cause, tofu.ErrStalePlan),
+			NonRetryable: errors.Is(cause, tofu.ErrStalePlan) || errors.Is(cause, tofu.ErrInvalidImportCommand),
 			Cause:        cause,
 			Details: []any{
 				OperationFailureDetails{Events: events},

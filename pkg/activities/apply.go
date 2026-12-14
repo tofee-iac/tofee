@@ -29,13 +29,14 @@ import (
 )
 
 type ApplyInput struct {
-	Destroy     bool          `json:"destroy,omitempty"`
-	Dir         string        `json:"directory"`
-	LockTimeout time.Duration `json:"lockTimeout,omitempty"`
-	OperationID string        `json:"operationId"`
-	PlanFile    string        `json:"planFile"`
-	Plan        []byte        `json:"plan,omitempty"`
-	WorkflowID  string        `json:"workflowId"`
+	Destroy     bool              `json:"destroy,omitempty"`
+	Dir         string            `json:"directory"`
+	Import      *tofu.ImportInput `json:"import,omitempty"`
+	LockTimeout time.Duration     `json:"lockTimeout,omitempty"`
+	OperationID string            `json:"operationId"`
+	PlanFile    string            `json:"planFile"`
+	Plan        []byte            `json:"plan,omitempty"`
+	WorkflowID  string            `json:"workflowId"`
 }
 
 func (a *Activities) Apply(ctx context.Context, input *ApplyInput) (tofu.UIEvents, error) {
@@ -46,6 +47,7 @@ func (a *Activities) Apply(ctx context.Context, input *ApplyInput) (tofu.UIEvent
 		"operationId", input.OperationID,
 		"savedPlan", len(input.Plan) > 0,
 		"destroy", input.Destroy,
+		"import", input.Import != nil,
 	)
 
 	stopHeartbeat := a.startHeartbeat(ctx)
@@ -57,8 +59,14 @@ func (a *Activities) Apply(ctx context.Context, input *ApplyInput) (tofu.UIEvent
 	}
 
 	operation := tofu.OperationApply
+	errorType := tofee.TypeApplyFailed
+
 	if input.Destroy {
 		operation = tofu.OperationDestroy
+	}
+	if input.Import != nil {
+		operation = tofu.OperationImport
+		errorType = tofee.TypeImportFailed
 	}
 
 	output := newCommandOutput(ctx, input.WorkflowID, input.OperationID, operation)
@@ -77,7 +85,42 @@ func (a *Activities) Apply(ctx context.Context, input *ApplyInput) (tofu.UIEvent
 		}
 	}
 
-	events, err := a.tf.Apply(
+	events, err := a.executeApply(ctx, input, workspaceName, planFile, output)
+	if err != nil {
+		logger.Error("Error applying workspace", "error", err)
+
+		return nil, tofee.NewOperationFailureError(
+			operation,
+			errorType,
+			events,
+			output.stderrText.String(),
+			err,
+		)
+	}
+
+	logger.Info("OpenTofu apply completed", "eventCount", len(events))
+	return events, nil
+}
+
+func (a *Activities) executeApply(
+	ctx context.Context,
+	input *ApplyInput,
+	workspaceName, planFile string,
+	output *commandOutput,
+) (tofu.UIEvents, error) {
+	if input.Import != nil {
+		return a.tf.Import(
+			ctx,
+			workspaceName,
+			input.Dir,
+			input.Import,
+			input.LockTimeout,
+			output.Stdout,
+			output.Stderr,
+		)
+	}
+
+	return a.tf.Apply(
 		ctx,
 		workspaceName,
 		input.Dir,
@@ -87,18 +130,4 @@ func (a *Activities) Apply(ctx context.Context, input *ApplyInput) (tofu.UIEvent
 		output.Stdout,
 		output.Stderr,
 	)
-	if err != nil {
-		logger.Error("Error applying workspace", "error", err)
-
-		return nil, tofee.NewOperationFailureError(
-			operation,
-			tofee.TypeApplyFailed,
-			events,
-			output.stderrText.String(),
-			err,
-		)
-	}
-
-	logger.Info("OpenTofu apply completed", "eventCount", len(events))
-	return events, nil
 }
