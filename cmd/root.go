@@ -409,6 +409,7 @@ func newRootCmd() (cmd *cobra.Command, closeLogger func() error) {
 		newPlanCmd(opts.temporalOpts),
 		newShowCmd(opts.temporalOpts),
 		newStateCmd(opts.temporalOpts),
+		newTaintCmd(),
 		workerCommand,
 		newVersionCmd(),
 		workspace.New(opts.temporalOpts),
