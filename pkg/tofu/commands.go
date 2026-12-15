@@ -108,6 +108,7 @@ func (t *Tofu) Plan(
 	ctx context.Context,
 	workspaceName, workingDir, outDir string,
 	destroy bool,
+	replace []string,
 	lockTimeout time.Duration,
 	stdout, stderr io.Writer,
 ) (*PlanResult, error) {
@@ -124,6 +125,10 @@ func (t *Tofu) Plan(
 
 	if destroy {
 		args = append(args, "-destroy")
+	}
+
+	for _, address := range replace {
+		args = append(args, fmt.Sprintf("-replace=%s", address))
 	}
 
 	output, runErr := t.tofuCmd(

@@ -953,6 +953,7 @@ func stackWorkflowPlanUpdateHandler(ctx workflow.Context, state *stackState, inp
 		Destroy:       input.Destroy,
 		FilePath:      input.FilePath,
 		OperationID:   workflow.GetCurrentUpdateInfo(ctx).ID,
+		Replace:       input.Replace,
 		RetryPolicy:   input.RetryPolicy(),
 		CommonTimeout: input.CommonTimeout,
 	}

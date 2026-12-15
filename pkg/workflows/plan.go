@@ -18,6 +18,7 @@ package workflows
 
 import (
 	"fmt"
+	"slices"
 	"time"
 	"uuid"
 
@@ -33,6 +34,7 @@ type PlanState struct {
 	CommonTimeout
 
 	OperationID string                `json:"operationId"`
+	Replace     []string              `json:"replace,omitempty"`
 	RetryPolicy *temporal.RetryPolicy `json:"retryPolicy,omitempty"`
 }
 
@@ -41,12 +43,21 @@ const PlanWorkflowInvalidateSignal = "invalidatePlan"
 type PlanInput struct {
 	CommonInput
 
-	Destroy bool `json:"destroy,omitempty"`
+	Destroy bool     `json:"destroy,omitempty"`
+	Replace []string `json:"replace,omitempty"`
 }
 
-func (i PlanInput) Validate() error {
+func (i *PlanInput) Validate() error {
+	if i.Destroy && len(i.Replace) > 0 {
+		return fmt.Errorf("replace cannot be combined with destroy")
+	}
+
 	if i.Destroy {
 		return i.ValidateOptions()
+	}
+
+	if slices.Contains(i.Replace, "") {
+		return fmt.Errorf("replacement address must not be empty")
 	}
 
 	return i.CommonInput.Validate()
@@ -171,6 +182,7 @@ func generatePlanWorkflow(ctx workflow.Context, state *PlanState) error {
 			Dir:         cloneResult.Dir,
 			LockTimeout: state.LockTimeout,
 			OperationID: state.OperationID,
+			Replace:     state.Replace,
 			WorkflowID:  state.WorkflowID,
 		},
 	).Get(ctx, &planResult); err != nil {
@@ -192,8 +204,7 @@ func generatePlanWorkflow(ctx workflow.Context, state *PlanState) error {
 	info := workflow.GetInfo(ctx)
 	planID := info.WorkflowExecution.ID
 
-	notifyWorkflowID := state.WorkflowID
-	notifyRunID := ""
+	notifyWorkflowID, notifyRunID := state.WorkflowID, ""
 
 	if parent := info.ParentWorkflowExecution; parent != nil {
 		notifyWorkflowID = parent.ID

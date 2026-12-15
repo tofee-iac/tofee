@@ -33,6 +33,7 @@ type PlanInput struct {
 	Dir         string        `json:"directory"`
 	LockTimeout time.Duration `json:"lockTimeout,omitempty"`
 	OperationID string        `json:"operationId"`
+	Replace     []string      `json:"replace,omitempty"`
 	WorkflowID  string        `json:"workflowId"`
 }
 
@@ -45,7 +46,12 @@ type PlanResult struct {
 
 func (a *Activities) Plan(ctx context.Context, input *PlanInput) (*PlanResult, error) {
 	logger := activity.GetLogger(ctx)
-	logger.Info("Planning workspace", "workspaceId", input.WorkflowID, "operationId", input.OperationID, "destroy", input.Destroy)
+	logger.Info("Planning workspace",
+		"workspaceId", input.WorkflowID,
+		"operationId", input.OperationID,
+		"destroy", input.Destroy,
+		"replaceCount", len(input.Replace),
+	)
 
 	stopHeartbeat := a.startHeartbeat(ctx)
 	defer stopHeartbeat()
@@ -68,6 +74,7 @@ func (a *Activities) Plan(ctx context.Context, input *PlanInput) (*PlanResult, e
 		input.Dir,
 		input.Dir,
 		input.Destroy,
+		input.Replace,
 		input.LockTimeout,
 		output.Stdout,
 		output.Stderr,

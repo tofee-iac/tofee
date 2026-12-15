@@ -30,7 +30,9 @@ import (
 
 type planCmdOpts struct {
 	commonOpts
+
 	Destroy bool
+	Replace []string
 }
 
 func createPlan(
@@ -46,6 +48,7 @@ func createPlan(
 		Dur("lockTimeout", input.LockTimeout).
 		Dur("timeout", input.GetTimeout()).
 		Int32("maxAttempts", input.RetryPolicy().MaximumAttempts).
+		Int("replaceCount", len(input.Replace)).
 		Msg("Requesting plan")
 	result, err := updateStackWorkflow[workflows.PlanResult](
 		cmd,
@@ -85,6 +88,7 @@ func planCmd(opts *planCmdOpts, temporalOpts *temporal.TemporalOpts) func(cmd *c
 		result, err := createPlan(cmd, c, workspaceName, &workflows.PlanInput{
 			CommonInput: opts.workflowInput(),
 			Destroy:     opts.Destroy,
+			Replace:     opts.Replace,
 		})
 		uiResult := &tofu.UIResult{
 			Operation: tofu.OperationPlan,
@@ -124,6 +128,13 @@ func newPlanCmd(temporalOpts *temporal.TemporalOpts) *cobra.Command {
 		&opts.Destroy, "destroy",
 		viper.GetBool("destroy"), "Create a destroy plan using the workspace's stored configuration snapshot; --file-path is ignored",
 	)
+
+	cmd.Flags().StringArrayVar(
+		&opts.Replace, "replace",
+		viper.GetStringSlice("replace"), "Force replacement of a resource instance; may be specified multiple times",
+	)
+
+	cmd.MarkFlagsMutuallyExclusive("replace", "destroy")
 
 	return cmd
 }
