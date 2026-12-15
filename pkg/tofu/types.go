@@ -30,6 +30,7 @@ import (
 type TFState struct {
 	Version   int               `json:"version"`
 	Resources []TFStateResource `json:"resources"`
+	Outputs   Outputs           `json:"outputs"`
 }
 
 type TFStateResource struct {

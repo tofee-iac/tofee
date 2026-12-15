@@ -407,6 +407,7 @@ func newRootCmd() (cmd *cobra.Command, closeLogger func() error) {
 		newImportCmd(opts.temporalOpts),
 		newOutputCmd(opts.temporalOpts),
 		newPlanCmd(opts.temporalOpts),
+		newShowCmd(opts.temporalOpts),
 		newStateCmd(opts.temporalOpts),
 		workerCommand,
 		newVersionCmd(),
