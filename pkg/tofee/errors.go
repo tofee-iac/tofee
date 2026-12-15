@@ -119,12 +119,8 @@ func NewOperationFailureError(
 		fmt.Sprintf("OpenTofu %s failed:\n%s", operation, message),
 		errorType,
 		temporalSDK.ApplicationErrorOptions{
-			NonRetryable: errors.Is(cause, tofu.ErrStalePlan) ||
-				errors.Is(cause, tofu.ErrInvalidImportCommand) ||
-				errors.Is(cause, tofu.ErrInvalidStateAddress) ||
-				errors.Is(cause, tofu.ErrInvalidStatePush) ||
-				errors.Is(cause, tofu.ErrInvalidProviderAddress),
-			Cause: cause,
+			NonRetryable: tofu.IsNotRetryable(cause),
+			Cause:        cause,
 			Details: []any{
 				OperationFailureDetails{Events: events},
 			},

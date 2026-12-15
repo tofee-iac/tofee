@@ -25,6 +25,7 @@ import (
 
 var (
 	ErrInvalidProviderAddress = errors.New("invalid provider address")
+	ErrInvalidConfiguration   = errors.New("invalid configuration")
 	ErrInvalidImportCommand   = errors.New("invalid import command")
 	ErrInvalidLockID          = errors.New("state lock ID does not match the current lock")
 	ErrInvalidStateAddress    = errors.New("invalid state address")
@@ -58,6 +59,15 @@ func (events UIEvents) ErrorDiagnostics() []Diagnostic {
 	}
 
 	return diagnostics
+}
+
+func IsNotRetryable(cause error) bool {
+	return errors.Is(cause, ErrStalePlan) ||
+		errors.Is(cause, ErrInvalidImportCommand) ||
+		errors.Is(cause, ErrInvalidStateAddress) ||
+		errors.Is(cause, ErrInvalidStatePush) ||
+		errors.Is(cause, ErrInvalidProviderAddress) ||
+		errors.Is(cause, ErrInvalidConfiguration)
 }
 
 func classifyDiagnosticFailure(

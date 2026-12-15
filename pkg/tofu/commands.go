@@ -150,6 +150,16 @@ func (t *Tofu) Plan(
 	}
 
 	events, decodeErr := decodeUIEvents(bytes.NewReader(output.Stdout.Bytes()))
+	if runErr != nil {
+		runErr = classifyDiagnosticFailure(
+			events,
+			runErr,
+			ErrInvalidConfiguration,
+			"Reference to undeclared resource",
+			"Invalid resource type",
+		)
+	}
+
 	result := &PlanResult{
 		Events:     events,
 		HasChanges: hasChanges,
