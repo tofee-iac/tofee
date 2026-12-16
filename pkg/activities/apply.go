@@ -40,6 +40,7 @@ type ApplyInput struct {
 	Push            *tofu.StatePushInput            `json:"push,omitempty"`
 	RemoveAddresses []string                        `json:"removeAddresses,omitempty"`
 	ReplaceProvider *tofu.StateReplaceProviderInput `json:"replaceProvider,omitempty"`
+	Untaint         *tofu.UntaintInput              `json:"untaint,omitempty"`
 	WorkflowID      string                          `json:"workflowId"`
 }
 
@@ -56,6 +57,7 @@ func (a *Activities) Apply(ctx context.Context, input *ApplyInput) (tofu.UIEvent
 		"move", input.Move != nil,
 		"push", input.Push != nil,
 		"replaceProvider", input.ReplaceProvider != nil,
+		"untaint", input.Untaint != nil,
 	)
 
 	stopHeartbeat := a.startHeartbeat(ctx)
@@ -92,6 +94,11 @@ func (a *Activities) Apply(ctx context.Context, input *ApplyInput) (tofu.UIEvent
 	if input.ReplaceProvider != nil {
 		operation = tofu.OperationStateReplaceProvider
 		errorType = tofee.TypeStateReplaceProviderFailed
+	}
+
+	if input.Untaint != nil {
+		operation = tofu.OperationUntaint
+		errorType = tofee.TypeUntaintFailed
 	}
 
 	output := newCommandOutput(ctx, input.WorkflowID, input.OperationID, operation)
@@ -137,6 +144,18 @@ func (a *Activities) executeApply(
 	workspaceName, planFile string,
 	output *commandOutput,
 ) (tofu.UIEvents, error) {
+	if input.Untaint != nil {
+		return a.tf.Untaint(
+			ctx,
+			workspaceName,
+			input.Dir,
+			input.Untaint,
+			input.LockTimeout,
+			output.Stdout,
+			output.Stderr,
+		)
+	}
+
 	if input.Import != nil {
 		return a.tf.Import(
 			ctx,

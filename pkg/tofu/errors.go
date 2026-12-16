@@ -24,6 +24,7 @@ import (
 )
 
 var (
+	ErrInvalidUntaintCommand  = errors.New("invalid untaint command")
 	ErrInvalidProviderAddress = errors.New("invalid provider address")
 	ErrInvalidConfiguration   = errors.New("invalid configuration")
 	ErrInvalidImportCommand   = errors.New("invalid import command")
@@ -62,7 +63,8 @@ func (events UIEvents) ErrorDiagnostics() []Diagnostic {
 }
 
 func IsNotRetryable(cause error) bool {
-	return errors.Is(cause, ErrStalePlan) ||
+	return errors.Is(cause, ErrInvalidUntaintCommand) ||
+		errors.Is(cause, ErrStalePlan) ||
 		errors.Is(cause, ErrInvalidImportCommand) ||
 		errors.Is(cause, ErrInvalidStateAddress) ||
 		errors.Is(cause, ErrInvalidStatePush) ||

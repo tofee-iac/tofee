@@ -28,6 +28,7 @@ const (
 	OperationApply   = "apply"
 	OperationDestroy = "destroy"
 	OperationImport  = "import"
+	OperationUntaint = "untaint"
 
 	OperationStateReplaceProvider = "state replace-provider"
 	OperationStateMove            = "state mv"

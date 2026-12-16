@@ -40,7 +40,7 @@ func OperationFailureEvents(err error) (tofu.UIEvents, error) {
 		switch appErr.Type() {
 		case TypeInitFailed, TypePlanFailed, TypeApplyFailed,
 			TypeImportFailed, TypeStateRemoveFailed, TypeStateMoveFailed,
-			TypeStatePushFailed, TypeStateReplaceProviderFailed:
+			TypeStatePushFailed, TypeStateReplaceProviderFailed, TypeUntaintFailed:
 			if !appErr.HasDetails() {
 				return nil, nil
 			}
@@ -67,7 +67,7 @@ func OperationUIError(err error) *tofu.UIError {
 		switch appErr.Type() {
 		case TypeInitFailed, TypePlanFailed, TypeApplyFailed,
 			TypeImportFailed, TypeStateRemoveFailed, TypeStateMoveFailed,
-			TypeStatePushFailed, TypeStateReplaceProviderFailed:
+			TypeStatePushFailed, TypeStateReplaceProviderFailed, TypeUntaintFailed:
 			return &tofu.UIError{
 				Code:    appErr.Type(),
 				Message: appErr.Message(),

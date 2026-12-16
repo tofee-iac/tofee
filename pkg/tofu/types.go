@@ -98,6 +98,10 @@ func (r *UIResult) Render(writer io.Writer, format UIOutput) error {
 		}
 
 		switch r.Operation {
+		case OperationUntaint:
+			_, err := fmt.Fprintln(writer, "Resource untainted.")
+			return err
+
 		case OperationImport:
 			_, err := fmt.Fprintln(writer, "Import completed.")
 			return err
@@ -143,15 +147,17 @@ func (r *UIResult) Render(writer io.Writer, format UIOutput) error {
 	}
 }
 
-func (r *UIResult) renderFailure(writer io.Writer) error {
+func operationFailureLabel(operation string) string {
 	label := "Operation"
-	switch r.Operation {
+	switch operation {
 	case OperationPlan:
 		label = "Plan"
 	case OperationApply:
 		label = "Apply"
 	case OperationDestroy:
 		label = "Destroy"
+	case OperationUntaint:
+		label = "Untaint"
 	case OperationImport:
 		label = "Import"
 	case OperationStateReplaceProvider:
@@ -163,6 +169,12 @@ func (r *UIResult) renderFailure(writer io.Writer) error {
 	case OperationStateRemove:
 		label = "State removal"
 	}
+
+	return label
+}
+
+func (r *UIResult) renderFailure(writer io.Writer) error {
+	label := operationFailureLabel(r.Operation)
 
 	data := fmt.Appendf(nil, "%s failed.\n", label)
 

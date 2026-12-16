@@ -21,6 +21,7 @@ const (
 )
 
 const (
+	TypeUntaintFailed              = "UntaintFailed"
 	TypeApplyFailed                = "ApplyFailed"
 	TypeImportFailed               = "ImportFailed"
 	TypeInitFailed                 = "InitFailed"

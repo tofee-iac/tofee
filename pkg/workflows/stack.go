@@ -86,9 +86,14 @@ type ApplyInput struct {
 	Push            *tofu.StatePushInput            `json:"push,omitempty"`
 	RemoveAddresses []string                        `json:"removeAddresses,omitempty"`
 	ReplaceProvider *tofu.StateReplaceProviderInput `json:"replaceProvider,omitempty"`
+	Untaint         *tofu.UntaintInput              `json:"untaint,omitempty"`
 }
 
 func (i *ApplyInput) Validate() error {
+	if i.Untaint != nil {
+		return i.validateUntaint()
+	}
+
 	if i.ReplaceProvider != nil {
 		return i.validateStateReplaceProvider()
 	}
@@ -124,6 +129,19 @@ func (i *ApplyInput) Validate() error {
 	}
 
 	return i.CommonRetryPolicy.Validate()
+}
+
+func (i *ApplyInput) validateUntaint() error {
+	if i.Untaint.Address == "" {
+		return fmt.Errorf("untaint requires a resource address")
+	}
+	if i.PlanID != "" || i.Destroy || i.Import != nil ||
+		i.DriftPolicyID != "" || i.Move != nil || i.Push != nil ||
+		i.RemoveAddresses != nil || i.ReplaceProvider != nil {
+		return fmt.Errorf("untaint cannot be combined with another operation")
+	}
+
+	return i.ValidateOptions()
 }
 
 func (i *ApplyInput) validateStateReplaceProvider() error {
@@ -661,6 +679,7 @@ func stackWorkflowApplyUpdateHandler(ctx workflow.Context, state *stackState, in
 		Push:            input.Push,
 		RemoveAddresses: input.RemoveAddresses,
 		ReplaceProvider: input.ReplaceProvider,
+		Untaint:         input.Untaint,
 		WorkflowID:      workflowID,
 	}
 
@@ -697,7 +716,7 @@ func resolveStackWorkflowApplySource(
 	}
 
 	if input.RemoveAddresses != nil || input.Move != nil ||
-		input.Push != nil || input.ReplaceProvider != nil {
+		input.Push != nil || input.ReplaceProvider != nil || input.Untaint != nil {
 		cloneInput = activities.CloneInput{
 			Snapshot: state.Snapshot,
 		}
@@ -888,7 +907,7 @@ func stackWorkflowApplyUpdateValidator(ctx workflow.Context, state *stackState, 
 	}
 
 	if (input.RemoveAddresses != nil || input.Move != nil ||
-		input.Push != nil || input.ReplaceProvider != nil) &&
+		input.Push != nil || input.ReplaceProvider != nil || input.Untaint != nil) &&
 		len(state.Snapshot) == 0 {
 		return fmt.Errorf("workspace has no configuration snapshot for state mutation")
 	}
