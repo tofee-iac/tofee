@@ -298,12 +298,18 @@ func (r *UIResult) renderRefreshOnlyTable(writer io.Writer) error {
 }
 
 func (e UIEvents) resourceTable(applying bool) []byte {
-	data := []byte("RESOURCE\tACTION\n")
+	data := []byte("RESOURCE\tCURRENT ID\tACTION\n")
 	if applying {
-		data = []byte("RESOURCE\tACTION\tSTATUS\n")
+		data = []byte("RESOURCE\tID\tACTION\tSTATUS\n")
 	}
 
+	ids := make(map[string]string)
+
 	for _, event := range e {
+		if !applying && event.Hook != nil && event.Hook.IDValue != "" {
+			ids[event.Hook.Resource.Address] = event.Hook.IDValue
+		}
+
 		var change *ResourceChange
 		var status string
 
@@ -334,11 +340,18 @@ func (e UIEvents) resourceTable(applying bool) []byte {
 		}
 
 		if applying {
-			data = fmt.Appendf(data, "%s\t%s\t%s\n",
-				change.Resource.Address, change.Action, status)
+			data = fmt.Appendf(data, "%s\t%s\t%s\t%s\n",
+				change.Resource.Address,
+				change.IDValue,
+				change.Action,
+				status,
+			)
 		} else {
-			data = fmt.Appendf(data, "%s\t%s\n",
-				change.Resource.Address, change.Action)
+			data = fmt.Appendf(data, "%s\t%s\t%s\n",
+				change.Resource.Address,
+				ids[change.Resource.Address],
+				change.Action,
+			)
 		}
 	}
 
@@ -426,6 +439,7 @@ type UIEvent struct {
 type ResourceChange struct {
 	Resource ResourceAddress `json:"resource"`
 	Action   string          `json:"action"`
+	IDValue  string          `json:"id_value,omitempty"`
 }
 
 type ResourceAddress struct {
