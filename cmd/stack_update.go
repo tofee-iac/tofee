@@ -192,6 +192,10 @@ func subscribeStackOutput(
 
 func renderStreamEvent(out io.Writer) func(tofu.StreamEvent) error {
 	return func(event tofu.StreamEvent) error {
+		if !log.Debug().Enabled() {
+			return nil
+		}
+
 		message := event.Text
 
 		if len(event.Event) > 0 {
