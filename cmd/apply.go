@@ -185,6 +185,7 @@ func ensurePlan(
 			Destroy:     opts.Destroy,
 			Variables:   opts.Variables,
 		},
+		opts.Input,
 	)
 
 	preview := &tofu.UIResult{

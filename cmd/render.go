@@ -25,11 +25,19 @@ import (
 )
 
 func renderUIResult(cmd *cobra.Command, result *tofu.UIResult, writer io.Writer, format tofu.UIOutput) error {
-	noColor, err := cmd.Root().PersistentFlags().GetBool("no-color")
+	options, err := commandRenderOptions(cmd, writer)
 	if err != nil {
 		return err
 	}
-	return result.Render(writer, format, tofu.RenderOptions{Color: !noColor && terminalOutput(writer)})
+	return result.Render(writer, format, options)
+}
+
+func commandRenderOptions(cmd *cobra.Command, writer io.Writer) (tofu.RenderOptions, error) {
+	noColor, err := cmd.Root().PersistentFlags().GetBool("no-color")
+	if err != nil {
+		return tofu.RenderOptions{}, err
+	}
+	return tofu.RenderOptions{Color: !noColor && terminalOutput(writer)}, nil
 }
 
 func terminalOutput(writer io.Writer) bool {

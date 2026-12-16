@@ -412,6 +412,7 @@ func (e UIEvents) appendOutputsTable(data []byte, applying bool) ([]byte, error)
 }
 
 type UIEvent struct {
+	Variable   *VariablePrompt `json:"variable,omitempty"`
 	Type       string          `json:"type"`
 	Message    string          `json:"@message"`
 	Change     *ResourceChange `json:"change,omitempty"`

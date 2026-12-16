@@ -54,6 +54,7 @@ const (
 	DiagnosticSeverityUnknown = "unknown"
 	DiagnosticSeverityError   = "error"
 	DiagnosticSeverityWarning = "warning"
+	DiagnosticMissingVariable = "No value for required variable"
 )
 
 const (

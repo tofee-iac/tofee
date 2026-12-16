@@ -21,6 +21,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strings"
 )
 
 var (
@@ -98,5 +99,35 @@ func classifyConfigurationFailure(events UIEvents, cause error) error {
 		"Reference to undeclared resource",
 		"Invalid resource type",
 		"Variables not allowed",
+		DiagnosticMissingVariable,
 	)
+}
+
+func (events UIEvents) MissingVariables() []string {
+	var names []string
+
+	for _, diagnostic := range events.ErrorDiagnostics() {
+		// Don't prompt when there are unrelated configuration errors.
+		if diagnostic.Summary != DiagnosticMissingVariable {
+			return nil
+		}
+
+		remainder, ok := strings.CutPrefix(
+			diagnostic.Detail,
+			`The root module input variable "`,
+		)
+		if !ok {
+			return nil
+		}
+
+		name, _, found := strings.Cut(remainder, `"`)
+		if !found || name == "" {
+			return nil
+		}
+
+		names = append(names, name)
+	}
+
+	slices.Sort(names)
+	return slices.Compact(names)
 }

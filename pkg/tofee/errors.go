@@ -22,6 +22,7 @@ import (
 	"fmt"
 	"strings"
 
+	gh "github.com/mrsimonemms/golang-helpers"
 	"github.com/tofee-iac/tofee/pkg/tofu"
 	temporalSDK "go.temporal.io/sdk/temporal"
 )
@@ -92,6 +93,13 @@ func OperationUIError(err error) *tofu.UIError {
 				Code:    appErr.Type(),
 				Message: appErr.Message(),
 			}
+		}
+	}
+
+	if fatalErr, ok := errors.AsType[gh.FatalError](err); ok && fatalErr.Msg != "" {
+		return &tofu.UIError{
+			Code:    TypeOperationFailed,
+			Message: fatalErr.Msg,
 		}
 	}
 

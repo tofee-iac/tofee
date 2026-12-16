@@ -35,6 +35,13 @@ const (
 	ansiBoldGreen = "\x1b[1;32m"
 )
 
+func (options RenderOptions) Bold(text string) string {
+	if options.Color {
+		return paint(text, ansiBold)
+	}
+	return text
+}
+
 func (r *UIResult) Render(writer io.Writer, format UIOutput, options ...RenderOptions) error {
 	if format != OutputTable || len(options) == 0 || !options[0].Color {
 		return r.renderPlain(writer, format)

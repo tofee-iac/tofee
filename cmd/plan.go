@@ -24,6 +24,7 @@ import (
 	"github.com/spf13/cobra"
 	"github.com/spf13/viper"
 	tmprl "github.com/tofee-iac/tofee/pkg/temporal"
+	"github.com/tofee-iac/tofee/pkg/tofee"
 	"github.com/tofee-iac/tofee/pkg/tofu"
 	"github.com/tofee-iac/tofee/pkg/workflows"
 	temporal "github.com/zigflow/helpers"
@@ -39,6 +40,66 @@ type planCmdOpts struct {
 }
 
 func createPlan(
+	cmd *cobra.Command,
+	c client.Client,
+	workspaceName string,
+	input *workflows.PlanInput,
+	allowInput bool,
+) (*workflows.PlanResult, error) {
+	prompted := make(map[string]bool)
+
+	for {
+		result, err := requestPlan(cmd, c, workspaceName, input)
+		if err == nil {
+			return result, nil
+		}
+		if cmd.Context().Err() != nil {
+			return nil, err
+		}
+
+		events, decodeErr := tofee.OperationFailureEvents(err)
+		if decodeErr != nil {
+			log.Warn().Err(decodeErr).Msg("Unable to read missing-variable diagnostics")
+			return nil, err
+		}
+
+		names := events.MissingVariables()
+		if len(names) == 0 || !allowInput {
+			return nil, err
+		}
+
+		stdin, ok := cmd.InOrStdin().(*os.File)
+		if !ok || !terminalOutput(stdin) || !terminalOutput(cmd.ErrOrStderr()) {
+			log.Debug().Strs("variables", names).
+				Msg("Required variables are missing; interactive input is unavailable")
+			return nil, err
+		}
+
+		for _, name := range names {
+			// Avoid repeatedly asking if an answer didn't resolve the error.
+			if prompted[name] {
+				return nil, err
+			}
+		}
+
+		for _, name := range names {
+			answer, promptErr := promptVariable(cmd, stdin, events.VariablePrompt(name))
+			if promptErr != nil {
+				return nil, promptErr
+			}
+
+			input.Variables = append(input.Variables, tofu.VariableInput{
+				Value: name + "=" + answer,
+			})
+			prompted[name] = true
+		}
+
+		log.Info().Strs("variables", names).
+			Msg("Required variable values supplied; requesting a new plan")
+	}
+}
+
+func requestPlan(
 	cmd *cobra.Command,
 	c client.Client,
 	workspaceName string,
@@ -100,7 +161,7 @@ func planCmd(opts *planCmdOpts, temporalOpts *temporal.TemporalOpts) func(cmd *c
 			Replace:     opts.Replace,
 			RefreshOnly: opts.RefreshOnly,
 			Variables:   opts.Variables,
-		})
+		}, opts.Input)
 		uiResult := &tofu.UIResult{
 			Operation:   tofu.OperationPlan,
 			RefreshOnly: opts.RefreshOnly,

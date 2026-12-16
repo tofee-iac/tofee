@@ -124,8 +124,9 @@ func (t *Tofu) Init(
 
 	events, decodeErr := decodeUIEvents(bytes.NewReader(output.Stdout.Bytes()))
 	runErr = classifyConfigurationFailure(events, runErr)
+	events, promptErr := t.withVariablePrompts(ctx, workspaceName, workingDir, events)
 
-	return events, errors.Join(runErr, decodeErr)
+	return events, errors.Join(runErr, decodeErr, promptErr)
 }
 
 func (t *Tofu) Plan(
@@ -191,6 +192,7 @@ func (t *Tofu) Plan(
 
 	events, decodeErr := decodeUIEvents(bytes.NewReader(output.Stdout.Bytes()))
 	runErr = classifyConfigurationFailure(events, runErr)
+	events, promptErr := t.withVariablePrompts(ctx, workspaceName, workingDir, events)
 
 	result := &PlanResult{
 		Events:     events,
@@ -198,7 +200,7 @@ func (t *Tofu) Plan(
 	}
 
 	// Preserve any decoded diagnostics even when planning fails.
-	if err := errors.Join(runErr, decodeErr); err != nil {
+	if err := errors.Join(runErr, decodeErr, promptErr); err != nil {
 		return result, err
 	}
 

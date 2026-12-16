@@ -47,6 +47,7 @@ var logFilePath string
 type commonOpts struct {
 	workflows.CommonInput
 
+	Input     bool
 	Output    string
 	Variables tofu.VariableInputs
 }
@@ -171,11 +172,18 @@ func (f *variableFlag) Set(value string) error {
 }
 
 func (c *commonOpts) addVariableFlags(cmd *cobra.Command) {
+	viper.SetDefault("input", true)
+	cmd.Flags().BoolVar(
+		&c.Input, "input",
+		viper.GetBool("input"), "Prompt for missing required variables when running interactively",
+	)
+
 	cmd.Flags().Var(
 		&variableFlag{inputs: &c.Variables},
 		strings.TrimPrefix(tofu.FlagVar, "-"),
 		"Set an input variable as name=value; may be repeated",
 	)
+
 	cmd.Flags().Var(
 		&variableFlag{inputs: &c.Variables, file: true},
 		strings.TrimPrefix(tofu.FlagVarFile, "-"),
