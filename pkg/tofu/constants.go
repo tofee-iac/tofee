@@ -57,7 +57,12 @@ const (
 )
 
 const (
-	ActionNoOp = "noop"
+	ActionNoOp   = "noop"
+	ActionCreate = "create"
+	ActionUpdate = "update"
+	ActionDelete = "delete"
+	ActionRead   = "read"
+	ActionForget = "forget"
 )
 
 const (

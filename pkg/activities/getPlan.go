@@ -18,6 +18,7 @@ package activities
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"uuid"
@@ -38,6 +39,7 @@ type GetPlanInput struct {
 }
 
 type GetPlanResult struct {
+	Details             json.RawMessage     `json:"details,omitempty"`
 	VariableEnvironment map[string]string   `json:"variableEnvironment"`
 	DependencyLock      []byte              `json:"dependencyLock"`
 	Destroy             bool                `json:"destroy,omitempty"`

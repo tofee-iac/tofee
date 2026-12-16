@@ -107,6 +107,7 @@ func planCmd(opts *planCmdOpts, temporalOpts *temporal.TemporalOpts) func(cmd *c
 		}
 		if result != nil {
 			uiResult.Events = result.Events
+			uiResult.Details = result.Details
 			uiResult.HasChanges = &result.HasChanges
 
 			if result.HasChanges {

@@ -1112,7 +1112,7 @@ func stackWorkflowLockStateUpdateHandler(ctx workflow.Context, state *stackState
 	return &LockResult{Acquired: true}, nil
 }
 
-func stackWorkflowPlanReadySignalHandler(ctx workflow.Context, state *stackState, notification PlanReady) {
+func stackWorkflowPlanReadySignalHandler(ctx workflow.Context, state *stackState, notification *PlanReady) {
 	logger := workflow.GetLogger(ctx)
 
 	if notification.WorkflowID == "" || notification.RevisionID == nil {
@@ -1272,7 +1272,7 @@ func waitForStackWorkflowPlan(
 		return nil, fmt.Errorf("plan is stale")
 	}
 
-	stackWorkflowPlanReadySignalHandler(ctx, state, notification)
+	stackWorkflowPlanReadySignalHandler(ctx, state, &notification)
 
 	if !notification.HasChanges {
 		if err := invalidateStackWorkflowPlan(ctx, state, planID); err != nil {
@@ -1288,6 +1288,7 @@ func waitForStackWorkflowPlan(
 	return &PlanResult{
 		WorkflowID: planID,
 		Events:     notification.Events,
+		Details:    notification.Details,
 		HasChanges: notification.HasChanges,
 	}, nil
 }

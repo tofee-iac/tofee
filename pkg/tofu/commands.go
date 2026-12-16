@@ -208,6 +208,12 @@ func (t *Tofu) Plan(
 	}
 
 	result.Plan = plan
+
+	details, err := t.showPlan(ctx, workspaceName, workingDir, planFile, variableArgs, stderr)
+	if err != nil {
+		return result, err
+	}
+	result.Details = details
 	return result, nil
 }
 

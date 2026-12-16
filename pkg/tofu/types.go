@@ -65,9 +65,10 @@ func (i *TFStateResourceInstance) UnmarshalJSON(data []byte) error {
 type UIOutput string
 
 type PlanResult struct {
-	Plan       []byte   `json:"plan"`
-	Events     UIEvents `json:"events"`
-	HasChanges bool     `json:"hasChanges"`
+	Details    json.RawMessage `json:"details,omitempty"`
+	Plan       []byte          `json:"plan"`
+	Events     UIEvents        `json:"events"`
+	HasChanges bool            `json:"hasChanges"`
 }
 
 type UIEvents []UIEvent
@@ -78,13 +79,14 @@ type UIError struct {
 }
 
 type UIResult struct {
-	Operation   string   `json:"operation"`
-	Status      string   `json:"status"`
-	PlanID      string   `json:"planId,omitempty"`
-	Events      UIEvents `json:"events"`
-	Error       *UIError `json:"error,omitempty"`
-	HasChanges  *bool    `json:"hasChanges,omitempty"`
-	RefreshOnly bool     `json:"refreshOnly,omitempty"`
+	Details     json.RawMessage `json:"details,omitempty"`
+	Operation   string          `json:"operation"`
+	Status      string          `json:"status"`
+	PlanID      string          `json:"planId,omitempty"`
+	Events      UIEvents        `json:"events"`
+	Error       *UIError        `json:"error,omitempty"`
+	HasChanges  *bool           `json:"hasChanges,omitempty"`
+	RefreshOnly bool            `json:"refreshOnly,omitempty"`
 }
 
 func (r *UIResult) Render(writer io.Writer, format UIOutput) error {
@@ -202,6 +204,9 @@ func (r *UIResult) renderFailure(writer io.Writer) error {
 func (r *UIResult) renderTable(writer io.Writer) error {
 	if r.HasChanges != nil && !*r.HasChanges {
 		return writeUITable(writer, []byte("No changes.\n"))
+	}
+	if r.Operation == OperationPlan && len(r.Details) > 0 {
+		return r.renderPlanDetails(writer)
 	}
 	if r.RefreshOnly {
 		return r.renderRefreshOnlyTable(writer)

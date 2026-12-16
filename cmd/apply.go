@@ -192,6 +192,7 @@ func ensurePlan(
 	}
 	if planned != nil {
 		preview.Events = planned.Events
+		preview.Details = planned.Details
 		preview.HasChanges = &planned.HasChanges
 
 		if planned.HasChanges {

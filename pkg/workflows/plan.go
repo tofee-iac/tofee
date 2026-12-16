@@ -17,6 +17,7 @@
 package workflows
 
 import (
+	"encoding/json"
 	"fmt"
 	"slices"
 	"time"
@@ -71,16 +72,18 @@ func (i *PlanInput) Validate() error {
 }
 
 type PlanResult struct {
-	Events     tofu.UIEvents `json:"events"`
-	WorkflowID string        `json:"workflowId"`
-	HasChanges bool          `json:"hasChanges"`
+	Details    json.RawMessage `json:"details,omitempty"`
+	Events     tofu.UIEvents   `json:"events"`
+	WorkflowID string          `json:"workflowId"`
+	HasChanges bool            `json:"hasChanges"`
 }
 
 type PlanReady struct {
-	Events     tofu.UIEvents `json:"events"`
-	WorkflowID string        `json:"workflowId"`
-	RevisionID *uuid.UUID    `json:"revisionId"`
-	HasChanges bool          `json:"hasChanges"`
+	Details    json.RawMessage `json:"details,omitempty"`
+	Events     tofu.UIEvents   `json:"events"`
+	WorkflowID string          `json:"workflowId"`
+	RevisionID *uuid.UUID      `json:"revisionId"`
+	HasChanges bool            `json:"hasChanges"`
 }
 
 func PlanWorkflow(ctx workflow.Context, state *PlanState) error {
@@ -229,7 +232,7 @@ func generatePlanWorkflow(ctx workflow.Context, state *PlanState) error {
 		return err
 	}
 
-	state.Plan, state.DependencyLock = planResult.Plan, planResult.DependencyLock
+	state.Plan, state.DependencyLock, state.Details = planResult.Plan, planResult.DependencyLock, planResult.Details
 	state.IsReady = true
 	state.Snapshot = snapshot
 
@@ -239,7 +242,6 @@ func generatePlanWorkflow(ctx workflow.Context, state *PlanState) error {
 
 	info := workflow.GetInfo(ctx)
 	planID := info.WorkflowExecution.ID
-
 	notifyWorkflowID, notifyRunID := state.WorkflowID, ""
 
 	if parent := info.ParentWorkflowExecution; parent != nil {
@@ -258,6 +260,7 @@ func generatePlanWorkflow(ctx workflow.Context, state *PlanState) error {
 		notifyRunID,
 		planReadySignalName(planID),
 		PlanReady{
+			Details:    planResult.Details,
 			Events:     planResult.Events,
 			WorkflowID: workflow.GetInfo(ctx).WorkflowExecution.ID,
 			RevisionID: state.RevisionID,
