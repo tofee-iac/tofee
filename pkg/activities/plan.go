@@ -29,14 +29,15 @@ import (
 )
 
 type PlanInput struct {
-	Destroy     bool                `json:"destroy,omitempty"`
-	Dir         string              `json:"directory"`
-	LockTimeout time.Duration       `json:"lockTimeout,omitempty"`
-	OperationID string              `json:"operationId"`
-	RefreshOnly bool                `json:"refreshOnly,omitempty"`
-	Replace     []string            `json:"replace,omitempty"`
-	Variables   tofu.VariableInputs `json:"variables,omitempty"`
-	WorkflowID  string              `json:"workflowId"`
+	VariableEnvironment map[string]string   `json:"variableEnvironment"`
+	Destroy             bool                `json:"destroy,omitempty"`
+	Dir                 string              `json:"directory"`
+	LockTimeout         time.Duration       `json:"lockTimeout,omitempty"`
+	OperationID         string              `json:"operationId"`
+	RefreshOnly         bool                `json:"refreshOnly,omitempty"`
+	Replace             []string            `json:"replace,omitempty"`
+	Variables           tofu.VariableInputs `json:"variables,omitempty"`
+	WorkflowID          string              `json:"workflowId"`
 }
 
 type PlanResult struct {
@@ -47,6 +48,8 @@ type PlanResult struct {
 }
 
 func (a *Activities) Plan(ctx context.Context, input *PlanInput) (*PlanResult, error) {
+	a = a.withVariableEnvironment(input.VariableEnvironment)
+
 	logger := activity.GetLogger(ctx)
 	logger.Info("Planning workspace",
 		"workspaceId", input.WorkflowID,
@@ -55,6 +58,7 @@ func (a *Activities) Plan(ctx context.Context, input *PlanInput) (*PlanResult, e
 		"refreshOnly", input.RefreshOnly,
 		"replaceCount", len(input.Replace),
 		"variableInputCount", len(input.Variables),
+		"environmentVariableCount", len(input.VariableEnvironment),
 	)
 
 	stopHeartbeat := a.startHeartbeat(ctx)

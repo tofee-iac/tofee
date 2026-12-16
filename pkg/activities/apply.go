@@ -29,22 +29,26 @@ import (
 )
 
 type ApplyInput struct {
-	Destroy         bool                            `json:"destroy,omitempty"`
-	Dir             string                          `json:"directory"`
-	Import          *tofu.ImportInput               `json:"import,omitempty"`
-	LockTimeout     time.Duration                   `json:"lockTimeout,omitempty"`
-	Move            *tofu.StateMoveInput            `json:"move,omitempty"`
-	OperationID     string                          `json:"operationId"`
-	PlanFile        string                          `json:"planFile"`
-	Plan            []byte                          `json:"plan,omitempty"`
-	Push            *tofu.StatePushInput            `json:"push,omitempty"`
-	RemoveAddresses []string                        `json:"removeAddresses,omitempty"`
-	ReplaceProvider *tofu.StateReplaceProviderInput `json:"replaceProvider,omitempty"`
-	Untaint         *tofu.UntaintInput              `json:"untaint,omitempty"`
-	WorkflowID      string                          `json:"workflowId"`
+	VariableEnvironment map[string]string               `json:"variableEnvironment"`
+	Destroy             bool                            `json:"destroy,omitempty"`
+	Dir                 string                          `json:"directory"`
+	Import              *tofu.ImportInput               `json:"import,omitempty"`
+	LockTimeout         time.Duration                   `json:"lockTimeout,omitempty"`
+	Move                *tofu.StateMoveInput            `json:"move,omitempty"`
+	OperationID         string                          `json:"operationId"`
+	PlanFile            string                          `json:"planFile"`
+	Plan                []byte                          `json:"plan,omitempty"`
+	Push                *tofu.StatePushInput            `json:"push,omitempty"`
+	RemoveAddresses     []string                        `json:"removeAddresses,omitempty"`
+	ReplaceProvider     *tofu.StateReplaceProviderInput `json:"replaceProvider,omitempty"`
+	Untaint             *tofu.UntaintInput              `json:"untaint,omitempty"`
+	Variables           tofu.VariableInputs             `json:"variables,omitempty"`
+	WorkflowID          string                          `json:"workflowId"`
 }
 
 func (a *Activities) Apply(ctx context.Context, input *ApplyInput) (tofu.UIEvents, error) {
+	a = a.withVariableEnvironment(input.VariableEnvironment)
+
 	logger := activity.GetLogger(ctx)
 	logger.Info(
 		"Applying workspace",
@@ -222,6 +226,7 @@ func (a *Activities) executeApply(
 		input.Dir,
 		planFile,
 		input.Destroy,
+		input.Variables,
 		input.LockTimeout,
 		output.Stdout,
 		output.Stderr,

@@ -42,14 +42,15 @@ type planExportOpts struct {
 }
 
 type metadata struct {
-	FormatVersion int                 `json:"formatVersion"`
-	PlanID        string              `json:"planId"`
-	Workspace     string              `json:"workspace"`
-	RevisionID    string              `json:"revisionId"`
-	Mode          string              `json:"mode"`
-	Variables     tofu.VariableInputs `json:"variables,omitempty"`
-	CreatedAt     time.Time           `json:"createdAt"`
-	ExportedAt    time.Time           `json:"exportedAt"`
+	VariableEnvironment map[string]string   `json:"variableEnvironment"`
+	FormatVersion       int                 `json:"formatVersion"`
+	PlanID              string              `json:"planId"`
+	Workspace           string              `json:"workspace"`
+	RevisionID          string              `json:"revisionId"`
+	Mode                string              `json:"mode"`
+	Variables           tofu.VariableInputs `json:"variables,omitempty"`
+	CreatedAt           time.Time           `json:"createdAt"`
+	ExportedAt          time.Time           `json:"exportedAt"`
 }
 
 func newPlanExportCmd(temporalOpts *temporal.TemporalOpts) *cobra.Command {
@@ -192,8 +193,7 @@ func runPlanExportCmd(temporalOpts *temporal.TemporalOpts, opts *planExportOpts)
 		}
 
 		l.Info().Int("planBytes", len(data.Plan)).Int("snapshotBytes", len(data.Snapshot)).
-			Int("variableInputCount", len(data.Variables)).
-			Msg("Plan artifacts retrieved")
+			Int("variableInputCount", len(data.Variables)).Msg("Plan artifacts retrieved")
 
 		// Create a folder in format <directory>
 		l.Info().Msg("Preparing directory")
@@ -235,14 +235,15 @@ func runPlanExportCmd(temporalOpts *temporal.TemporalOpts, opts *planExportOpts)
 
 		// Create metadata.json
 		m := metadata{
-			FormatVersion: 1,
-			PlanID:        plan.PlanID,
-			Workspace:     plan.Workspace,
-			RevisionID:    plan.RevisionID,
-			Mode:          plan.Mode,
-			Variables:     data.Variables,
-			CreatedAt:     plan.CreatedAt,
-			ExportedAt:    time.Now().UTC(),
+			FormatVersion:       1,
+			PlanID:              plan.PlanID,
+			Workspace:           plan.Workspace,
+			RevisionID:          plan.RevisionID,
+			Mode:                plan.Mode,
+			Variables:           data.Variables,
+			VariableEnvironment: data.VariableEnvironment,
+			CreatedAt:           plan.CreatedAt,
+			ExportedAt:          time.Now().UTC(),
 		}
 		metadataJSON, err := json.MarshalIndent(m, "", "  ")
 		if err != nil {

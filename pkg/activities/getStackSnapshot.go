@@ -34,10 +34,11 @@ import (
 const GetSnapshotQuery = "getSnapshot"
 
 type GetStackSnapshotResult struct {
-	Snapshot   []byte              `json:"snapshot"`
-	RevisionID *uuid.UUID          `json:"revisionId"`
-	RunID      string              `json:"runId"`
-	Variables  tofu.VariableInputs `json:"variables,omitempty"`
+	VariableEnvironment map[string]string   `json:"variableEnvironment"`
+	Snapshot            []byte              `json:"snapshot"`
+	RevisionID          *uuid.UUID          `json:"revisionId"`
+	RunID               string              `json:"runId"`
+	Variables           tofu.VariableInputs `json:"variables,omitempty"`
 }
 
 func (a *Activities) GetStackSnapshot(ctx context.Context, workflowID string) (*GetStackSnapshotResult, error) {

@@ -32,8 +32,9 @@ import (
 )
 
 type Tofu struct {
-	backendAddress string
-	providerCache  string
+	backendAddress      string
+	providerCache       string
+	variableEnvironment map[string]string
 }
 
 type Output struct {
@@ -45,6 +46,7 @@ func (t *Tofu) Apply(
 	ctx context.Context,
 	workspaceName, workingDir, planFile string,
 	destroy bool,
+	variables VariableInputs,
 	lockTimeout time.Duration,
 	stdout, stderr io.Writer,
 ) (UIEvents, error) {
@@ -59,6 +61,12 @@ func (t *Tofu) Apply(
 		FlagJSON,
 		fmt.Sprintf("-lock-timeout=%s", lockTimeout),
 	}
+
+	variableArgs, err := variables.Args(workingDir)
+	if err != nil {
+		return nil, fmt.Errorf("prepare apply variables: %w", err)
+	}
+	args = append(args, variableArgs...)
 
 	if planFile == "" {
 		args = append(args, FlagAutoApprove)
@@ -288,7 +296,10 @@ func (t *Tofu) tofuCmd(ctx context.Context, workspaceName string, stdout, stderr
 
 	cmd.Env = slices.DeleteFunc(os.Environ(), func(entry string) bool {
 		name, _, _ := strings.Cut(entry, "=")
-		return strings.EqualFold(name, "TF_DATA_DIR")
+
+		return strings.EqualFold(name, "TF_DATA_DIR") ||
+			(t.variableEnvironment != nil &&
+				strings.HasPrefix(name, VariableEnvironmentPrefix))
 	})
 
 	cmd.Env = append(
@@ -301,6 +312,13 @@ func (t *Tofu) tofuCmd(ctx context.Context, workspaceName string, stdout, stderr
 		"TF_HTTP_UNLOCK_METHOD=UNLOCK",
 		fmt.Sprintf("TF_HTTP_UNLOCK_ADDRESS=%s", backendURL),
 	)
+
+	for name, value := range t.variableEnvironment {
+		cmd.Env = append(
+			cmd.Env,
+			fmt.Sprintf("%s%s=%s", VariableEnvironmentPrefix, name, value),
+		)
+	}
 
 	if workspaceName != "" {
 		cmd.Env = append(cmd.Env, fmt.Sprintf("TF_VAR_workspace=%s", workspaceName))

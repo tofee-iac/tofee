@@ -139,13 +139,15 @@ func DriftWorkflow(ctx workflow.Context, input *DriftInput) (*tofee.DriftData, e
 
 	// Run the plan
 	child, err := startPlanWorkflow(ctx, &PlanState{
-		WorkflowID:    workspaceID,
-		RevisionID:    snapshot.RevisionID,
-		Snapshot:      snapshot.Snapshot,
-		Variables:     snapshot.Variables,
-		OperationID:   workflow.GetInfo(ctx).WorkflowExecution.RunID,
-		RetryPolicy:   input.RetryPolicy(),
-		CommonTimeout: input.CommonTimeout,
+		WorkflowID:             workspaceID,
+		RevisionID:             snapshot.RevisionID,
+		Snapshot:               snapshot.Snapshot,
+		Variables:              snapshot.Variables,
+		VariableEnvironment:    snapshot.VariableEnvironment,
+		UseRecordedEnvironment: snapshot.VariableEnvironment != nil,
+		OperationID:            workflow.GetInfo(ctx).WorkflowExecution.RunID,
+		RetryPolicy:            input.RetryPolicy(),
+		CommonTimeout:          input.CommonTimeout,
 	})
 	if err != nil {
 		return nil, err
@@ -163,13 +165,11 @@ func DriftWorkflow(ctx workflow.Context, input *DriftInput) (*tofee.DriftData, e
 		return nil, err
 	}
 
-	logger.Info("Drift detection completed",
-		"planId", ready.WorkflowID,
+	logger.Info("Drift detection completed", "planId", ready.WorkflowID,
 		"hasChanges", ready.HasChanges, "mode", input.Mode, "revisionId", ready.RevisionID,
 	)
 
-	if err := workflow.UpsertTypedSearchAttributes(
-		ctx,
+	if err := workflow.UpsertTypedSearchAttributes(ctx,
 		temporal.NewSearchAttributeKeyBool(tofee.SA_HAS_CHANGES.String()).
 			ValueSet(ready.HasChanges),
 	); err != nil {

@@ -21,6 +21,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
 	"time"
 	"uuid"
@@ -37,6 +38,7 @@ import (
 )
 
 type stackState struct {
+	VariableEnvironment     map[string]string   `json:"variableEnvironment"`
 	ApplyInProgress         bool                `json:"applyInProgress"`
 	ContinueAsNewRequested  bool                `json:"continueAsNewRequested,omitempty"`
 	DeleteRequested         bool                `json:"deleteRequested"`
@@ -600,10 +602,11 @@ func registerStackWorkflowStateQueries(ctx workflow.Context, state *stackState) 
 		StackWorkflowGetSnapshotQuery,
 		func() (*activities.GetStackSnapshotResult, error) {
 			return &activities.GetStackSnapshotResult{
-				RevisionID: state.RevisionID,
-				Snapshot:   state.Snapshot,
-				Variables:  state.Variables,
-				RunID:      runID,
+				RevisionID:          state.RevisionID,
+				Snapshot:            state.Snapshot,
+				Variables:           state.Variables,
+				VariableEnvironment: state.VariableEnvironment,
+				RunID:               runID,
 			}, nil
 		},
 	); err != nil {
@@ -623,8 +626,7 @@ func stackWorkflowApplyUpdateHandler(ctx workflow.Context, state *stackState, in
 		return nil, err
 	}
 
-	logger.Info(
-		"Apply accepted",
+	logger.Info("Apply accepted",
 		"planId", input.PlanID,
 		"operationId", operationID,
 		"revisionId", state.RevisionID,
@@ -667,7 +669,7 @@ func stackWorkflowApplyUpdateHandler(ctx workflow.Context, state *stackState, in
 	defer pruneCloneDirectory(ctx, cloneResult.Dir)
 
 	snapshot, err := prepareStackWorkflowApply(
-		ctx, savedPlan, cloneResult.Dir, state.Variables,
+		ctx, savedPlan, cloneResult.Dir, state.Variables, state.VariableEnvironment,
 	)
 	if err != nil {
 		return nil, err
@@ -675,21 +677,25 @@ func stackWorkflowApplyUpdateHandler(ctx workflow.Context, state *stackState, in
 
 	logger.Info("Running apply activity")
 	applyInput := activities.ApplyInput{
-		Destroy:         input.Destroy && savedPlan == nil,
-		Dir:             cloneResult.Dir,
-		Import:          input.Import,
-		LockTimeout:     input.LockTimeout,
-		Move:            input.Move,
-		OperationID:     operationID,
-		Push:            input.Push,
-		RemoveAddresses: input.RemoveAddresses,
-		ReplaceProvider: input.ReplaceProvider,
-		Untaint:         input.Untaint,
-		WorkflowID:      workflowID,
+		Destroy:             input.Destroy && savedPlan == nil,
+		Dir:                 cloneResult.Dir,
+		Import:              input.Import,
+		LockTimeout:         input.LockTimeout,
+		Move:                input.Move,
+		OperationID:         operationID,
+		Push:                input.Push,
+		RemoveAddresses:     input.RemoveAddresses,
+		ReplaceProvider:     input.ReplaceProvider,
+		Untaint:             input.Untaint,
+		WorkflowID:          workflowID,
+		VariableEnvironment: state.VariableEnvironment,
+		Variables:           state.Variables,
 	}
 
 	if savedPlan != nil {
 		applyInput.Plan = savedPlan.Plan
+		applyInput.Variables = savedPlan.Variables
+		applyInput.VariableEnvironment = savedPlan.VariableEnvironment
 	}
 
 	var events tofu.UIEvents
@@ -702,6 +708,7 @@ func stackWorkflowApplyUpdateHandler(ctx workflow.Context, state *stackState, in
 	state.Snapshot = snapshot // Store the snapshot for drift detection
 	if savedPlan != nil {
 		state.Variables = savedPlan.Variables
+		state.VariableEnvironment = savedPlan.VariableEnvironment
 	}
 
 	applySucceeded = true
@@ -809,19 +816,22 @@ func prepareStackWorkflowApply(
 	savedPlan *activities.GetPlanResult,
 	dir string,
 	variables tofu.VariableInputs,
+	environment map[string]string,
 ) ([]byte, error) {
 	logger := workflow.GetLogger(ctx)
 
 	if savedPlan != nil {
 		variables = savedPlan.Variables
+		environment = savedPlan.VariableEnvironment
 	}
 
 	logger.Info("Running init activity")
 	if err := workflow.ExecuteActivity(ctx, a.Init, activities.InitInput{
-		Dir:         dir,
-		OperationID: workflow.GetCurrentUpdateInfo(ctx).ID,
-		Variables:   variables,
-		WorkflowID:  workflow.GetInfo(ctx).WorkflowExecution.ID,
+		Dir:                 dir,
+		OperationID:         workflow.GetCurrentUpdateInfo(ctx).ID,
+		Variables:           variables,
+		VariableEnvironment: environment,
+		WorkflowID:          workflow.GetInfo(ctx).WorkflowExecution.ID,
 	}).Get(ctx, nil); err != nil {
 		logger.Error("Error executing init activity", "error", err)
 		return nil, err
@@ -982,16 +992,17 @@ func stackWorkflowPlanUpdateHandler(ctx workflow.Context, state *stackState, inp
 	revisionID := state.RevisionID
 
 	planState := &PlanState{
-		WorkflowID:    workflow.GetInfo(ctx).WorkflowExecution.ID,
-		RevisionID:    revisionID,
-		Destroy:       input.Destroy,
-		RefreshOnly:   input.RefreshOnly,
-		FilePath:      input.FilePath,
-		OperationID:   workflow.GetCurrentUpdateInfo(ctx).ID,
-		Replace:       input.Replace,
-		RetryPolicy:   input.RetryPolicy(),
-		Variables:     input.Variables,
-		CommonTimeout: input.CommonTimeout,
+		WorkflowID:          workflow.GetInfo(ctx).WorkflowExecution.ID,
+		RevisionID:          revisionID,
+		Destroy:             input.Destroy,
+		RefreshOnly:         input.RefreshOnly,
+		FilePath:            input.FilePath,
+		OperationID:         workflow.GetCurrentUpdateInfo(ctx).ID,
+		Replace:             input.Replace,
+		RetryPolicy:         input.RetryPolicy(),
+		Variables:           input.Variables,
+		VariableEnvironment: input.VariableEnvironment,
+		CommonTimeout:       input.CommonTimeout,
 	}
 
 	if input.Destroy || input.RefreshOnly {
@@ -1009,6 +1020,11 @@ func stackWorkflowPlanUpdateHandler(ctx workflow.Context, state *stackState, inp
 			slices.Clone(state.Variables),
 			input.Variables...,
 		)
+		if state.VariableEnvironment != nil {
+			planState.VariableEnvironment = maps.Clone(state.VariableEnvironment)
+			maps.Copy(planState.VariableEnvironment, input.VariableEnvironment)
+			planState.UseRecordedEnvironment = true
+		}
 
 		logger.Info(
 			"Creating plan from workspace snapshot",

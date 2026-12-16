@@ -26,13 +26,16 @@ import (
 )
 
 type InitInput struct {
-	Dir         string              `json:"directory"`
-	OperationID string              `json:"operationId"`
-	Variables   tofu.VariableInputs `json:"variables,omitempty"`
-	WorkflowID  string              `json:"workflowId"`
+	VariableEnvironment map[string]string   `json:"variableEnvironment"`
+	Dir                 string              `json:"directory"`
+	OperationID         string              `json:"operationId"`
+	Variables           tofu.VariableInputs `json:"variables,omitempty"`
+	WorkflowID          string              `json:"workflowId"`
 }
 
 func (a *Activities) Init(ctx context.Context, input *InitInput) error {
+	a = a.withVariableEnvironment(input.VariableEnvironment)
+
 	logger := activity.GetLogger(ctx)
 	logger.Debug("Initialising workspace", "directory", input.Dir, "workspaceId", input.WorkflowID, "operationId", input.OperationID)
 

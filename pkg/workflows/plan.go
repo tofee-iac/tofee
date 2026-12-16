@@ -33,9 +33,10 @@ type PlanState struct {
 	activities.GetPlanResult
 	CommonTimeout
 
-	OperationID string                `json:"operationId"`
-	Replace     []string              `json:"replace,omitempty"`
-	RetryPolicy *temporal.RetryPolicy `json:"retryPolicy,omitempty"`
+	UseRecordedEnvironment bool                  `json:"useRecordedEnvironment,omitempty"`
+	OperationID            string                `json:"operationId"`
+	Replace                []string              `json:"replace,omitempty"`
+	RetryPolicy            *temporal.RetryPolicy `json:"retryPolicy,omitempty"`
 }
 
 const PlanWorkflowInvalidateSignal = "invalidatePlan"
@@ -43,10 +44,11 @@ const PlanWorkflowInvalidateSignal = "invalidatePlan"
 type PlanInput struct {
 	CommonInput
 
-	Destroy     bool                `json:"destroy,omitempty"`
-	RefreshOnly bool                `json:"refreshOnly,omitempty"`
-	Replace     []string            `json:"replace,omitempty"`
-	Variables   tofu.VariableInputs `json:"variables,omitempty"`
+	Destroy             bool                `json:"destroy,omitempty"`
+	RefreshOnly         bool                `json:"refreshOnly,omitempty"`
+	Replace             []string            `json:"replace,omitempty"`
+	Variables           tofu.VariableInputs `json:"variables,omitempty"`
+	VariableEnvironment map[string]string   `json:"variableEnvironment"`
 }
 
 func (i *PlanInput) Validate() error {
@@ -120,7 +122,11 @@ func PlanWorkflow(ctx workflow.Context, state *PlanState) error {
 		cancelGeneration()
 	})
 
-	if err := generatePlanWorkflow(generationCtx, state); err != nil && !invalidated {
+	err := resolvePlanVariableEnvironment(generationCtx, state)
+	if err == nil {
+		err = generatePlanWorkflow(generationCtx, state)
+	}
+	if err != nil && !invalidated {
 		logger.Error("Error generating plan", "error", err)
 		return err
 	}
@@ -134,6 +140,30 @@ func PlanWorkflow(ctx workflow.Context, state *PlanState) error {
 	}
 
 	logger.Info("Plan closed", "workspace", state.WorkflowID, "revisionId", state.RevisionID)
+	return nil
+}
+
+func resolvePlanVariableEnvironment(ctx workflow.Context, state *PlanState) error {
+	if state.UseRecordedEnvironment {
+		return nil
+	}
+
+	// Existing plan histories did not schedule environment capture.
+	if workflow.GetVersion(ctx, "plan-variable-environment", workflow.DefaultVersion, 1) == workflow.DefaultVersion {
+		return nil
+	}
+
+	var environment map[string]string
+	if err := workflow.ExecuteActivity(
+		ctx,
+		a.ResolveVariableEnvironment,
+		state.VariableEnvironment,
+	).Get(ctx, &environment); err != nil {
+		return fmt.Errorf("resolve plan variable environment: %w", err)
+	}
+
+	state.VariableEnvironment = environment
+	state.UseRecordedEnvironment = true
 	return nil
 }
 
@@ -156,10 +186,11 @@ func generatePlanWorkflow(ctx workflow.Context, state *PlanState) error {
 		ctx,
 		a.Init,
 		activities.InitInput{
-			Dir:         cloneResult.Dir,
-			OperationID: state.OperationID,
-			Variables:   state.Variables,
-			WorkflowID:  state.WorkflowID,
+			Dir:                 cloneResult.Dir,
+			OperationID:         state.OperationID,
+			Variables:           state.Variables,
+			VariableEnvironment: state.VariableEnvironment,
+			WorkflowID:          state.WorkflowID,
 		},
 	).Get(ctx, nil); err != nil {
 		return fmt.Errorf("error executing init activity: %w", err)
@@ -181,14 +212,15 @@ func generatePlanWorkflow(ctx workflow.Context, state *PlanState) error {
 		ctx,
 		a.Plan,
 		activities.PlanInput{
-			Destroy:     state.Destroy,
-			RefreshOnly: state.RefreshOnly,
-			Dir:         cloneResult.Dir,
-			LockTimeout: state.LockTimeout,
-			OperationID: state.OperationID,
-			Replace:     state.Replace,
-			Variables:   state.Variables,
-			WorkflowID:  state.WorkflowID,
+			Destroy:             state.Destroy,
+			RefreshOnly:         state.RefreshOnly,
+			Dir:                 cloneResult.Dir,
+			LockTimeout:         state.LockTimeout,
+			OperationID:         state.OperationID,
+			Replace:             state.Replace,
+			Variables:           state.Variables,
+			VariableEnvironment: state.VariableEnvironment,
+			WorkflowID:          state.WorkflowID,
 		},
 	).Get(ctx, &planResult); err != nil {
 		return fmt.Errorf("error executing plan activity: %w", err)
@@ -197,8 +229,7 @@ func generatePlanWorkflow(ctx workflow.Context, state *PlanState) error {
 		return err
 	}
 
-	state.Plan = planResult.Plan
-	state.DependencyLock = planResult.DependencyLock
+	state.Plan, state.DependencyLock = planResult.Plan, planResult.DependencyLock
 	state.IsReady = true
 	state.Snapshot = snapshot
 
@@ -216,8 +247,7 @@ func generatePlanWorkflow(ctx workflow.Context, state *PlanState) error {
 		notifyRunID = parent.RunID
 	}
 
-	logger.Info(
-		"Plan ready; notifying requester",
+	logger.Info("Plan ready; notifying requester",
 		"planId", planID,
 		"hasChanges", planResult.HasChanges,
 		"notifyWorkflowId", notifyWorkflowID,

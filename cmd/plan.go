@@ -17,6 +17,8 @@
 package cmd
 
 import (
+	"os"
+
 	gh "github.com/mrsimonemms/golang-helpers"
 	"github.com/rs/zerolog/log"
 	"github.com/spf13/cobra"
@@ -42,6 +44,8 @@ func createPlan(
 	workspaceName string,
 	input *workflows.PlanInput,
 ) (*workflows.PlanResult, error) {
+	input.VariableEnvironment = tofu.ReadVariableEnvironment(os.Environ())
+
 	log.Info().
 		Str("workspace", workspaceName).
 		Str("filePath", input.FilePath).
@@ -52,7 +56,9 @@ func createPlan(
 		Int32("maxAttempts", input.RetryPolicy().MaximumAttempts).
 		Int("replaceCount", len(input.Replace)).
 		Int("variableInputCount", len(input.Variables)).
+		Int("environmentVariableCount", len(input.VariableEnvironment)).
 		Msg("Requesting plan")
+
 	result, err := updateStackWorkflow[workflows.PlanResult](
 		cmd,
 		c,

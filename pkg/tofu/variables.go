@@ -20,13 +20,15 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 )
 
 const (
-	FlagVar                = "-var"
-	FlagVarFile            = "-var-file"
-	VariableInputDirectory = "tofee-vars"
+	FlagVar                   = "-var"
+	FlagVarFile               = "-var-file"
+	VariableEnvironmentPrefix = "TF_VAR_"
+	VariableInputDirectory    = "tofee-vars"
 )
 
 type VariableInput struct {
@@ -65,4 +67,40 @@ func (inputs VariableInputs) Args(workingDir string) ([]string, error) {
 	}
 
 	return args, nil
+}
+
+func (t *Tofu) WithVariableEnvironment(environment map[string]string) *Tofu {
+	scoped := *t
+	scoped.variableEnvironment = environment
+	return &scoped
+}
+
+func ReadVariableEnvironment(environ []string) map[string]string {
+	values := make(map[string]string)
+
+	for _, entry := range environ {
+		name, value, found := strings.Cut(entry, "=")
+		if !found || !strings.HasPrefix(name, VariableEnvironmentPrefix) {
+			continue
+		}
+
+		name = strings.TrimPrefix(name, VariableEnvironmentPrefix)
+		if name != "" {
+			values[name] = value
+		}
+	}
+
+	return values
+}
+
+func ReadVariableEnvironmentKeys(environ []string) []string {
+	e := make([]string, 0)
+
+	for k := range ReadVariableEnvironment(environ) {
+		e = append(e, fmt.Sprintf("%s%s", VariableEnvironmentPrefix, k))
+	}
+
+	slices.Sort(e)
+
+	return e
 }

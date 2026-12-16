@@ -30,6 +30,7 @@ import (
 	"github.com/tofee-iac/tofee/pkg/state"
 	tmprl "github.com/tofee-iac/tofee/pkg/temporal"
 	"github.com/tofee-iac/tofee/pkg/tofee"
+	"github.com/tofee-iac/tofee/pkg/tofu"
 	"github.com/tofee-iac/tofee/pkg/workflows"
 	temporal "github.com/zigflow/helpers"
 	"go.temporal.io/sdk/activity"
@@ -111,6 +112,15 @@ func workerCmd(opts *workerCmdOpts, temporalOpts *temporal.TemporalOpts) func(cm
 				Cause: err,
 				Msg:   "Error starting health check",
 			}
+		}
+
+		tfEnvvars := tofu.ReadVariableEnvironmentKeys(os.Environ())
+		if l := len(tfEnvvars); l > 0 {
+			log.Warn().
+				Strs("keys", tfEnvvars).
+				Int("count", l).
+				Msg("Worker TF_VAR_* values detected. These values may be recorded in plan/workspace data and exports, " +
+					"and reused by future drift checks. Prefer runtime credential mechanisms where available.")
 		}
 
 		log.Info().
