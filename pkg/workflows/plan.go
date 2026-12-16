@@ -43,16 +43,20 @@ const PlanWorkflowInvalidateSignal = "invalidatePlan"
 type PlanInput struct {
 	CommonInput
 
-	Destroy bool     `json:"destroy,omitempty"`
-	Replace []string `json:"replace,omitempty"`
+	Destroy     bool     `json:"destroy,omitempty"`
+	RefreshOnly bool     `json:"refreshOnly,omitempty"`
+	Replace     []string `json:"replace,omitempty"`
 }
 
 func (i *PlanInput) Validate() error {
+	if i.RefreshOnly && (i.Destroy || len(i.Replace) > 0) {
+		return fmt.Errorf("refresh-only cannot be combined with destroy or replace")
+	}
 	if i.Destroy && len(i.Replace) > 0 {
 		return fmt.Errorf("replace cannot be combined with destroy")
 	}
 
-	if i.Destroy {
+	if i.Destroy || i.RefreshOnly {
 		return i.ValidateOptions()
 	}
 
@@ -137,11 +141,8 @@ func generatePlanWorkflow(ctx workflow.Context, state *PlanState) error {
 
 	logger.Info("Running clone activity")
 	var cloneResult *activities.CloneResult
-	if err := workflow.ExecuteActivity(
-		ctx,
-		a.Clone,
-		activities.CloneInput{FilePath: state.FilePath, Snapshot: state.Snapshot},
-	).Get(ctx, &cloneResult); err != nil {
+	cloneInput := activities.CloneInput{FilePath: state.FilePath, Snapshot: state.Snapshot}
+	if err := workflow.ExecuteActivity(ctx, a.Clone, cloneInput).Get(ctx, &cloneResult); err != nil {
 		return fmt.Errorf("error executing clone activity: %w", err)
 	}
 
@@ -179,6 +180,7 @@ func generatePlanWorkflow(ctx workflow.Context, state *PlanState) error {
 		a.Plan,
 		activities.PlanInput{
 			Destroy:     state.Destroy,
+			RefreshOnly: state.RefreshOnly,
 			Dir:         cloneResult.Dir,
 			LockTimeout: state.LockTimeout,
 			OperationID: state.OperationID,

@@ -33,6 +33,7 @@ type PlanInput struct {
 	Dir         string        `json:"directory"`
 	LockTimeout time.Duration `json:"lockTimeout,omitempty"`
 	OperationID string        `json:"operationId"`
+	RefreshOnly bool          `json:"refreshOnly,omitempty"`
 	Replace     []string      `json:"replace,omitempty"`
 	WorkflowID  string        `json:"workflowId"`
 }
@@ -50,6 +51,7 @@ func (a *Activities) Plan(ctx context.Context, input *PlanInput) (*PlanResult, e
 		"workspaceId", input.WorkflowID,
 		"operationId", input.OperationID,
 		"destroy", input.Destroy,
+		"refreshOnly", input.RefreshOnly,
 		"replaceCount", len(input.Replace),
 	)
 
@@ -74,6 +76,7 @@ func (a *Activities) Plan(ctx context.Context, input *PlanInput) (*PlanResult, e
 		input.Dir,
 		input.Dir,
 		input.Destroy,
+		input.RefreshOnly,
 		input.Replace,
 		input.LockTimeout,
 		output.Stdout,

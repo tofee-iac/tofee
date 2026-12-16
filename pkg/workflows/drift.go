@@ -391,6 +391,8 @@ func startPlanWorkflow(
 	mode := PlanModeApply
 	if state.Destroy {
 		mode = PlanModeDestroy
+	} else if state.RefreshOnly {
+		mode = PlanModeRefreshOnly
 	}
 
 	childCtx := workflow.WithChildOptions(ctx, workflow.ChildWorkflowOptions{

@@ -78,12 +78,13 @@ type UIError struct {
 }
 
 type UIResult struct {
-	Operation  string   `json:"operation"`
-	Status     string   `json:"status"`
-	PlanID     string   `json:"planId,omitempty"`
-	Events     UIEvents `json:"events"`
-	Error      *UIError `json:"error,omitempty"`
-	HasChanges *bool    `json:"hasChanges,omitempty"`
+	Operation   string   `json:"operation"`
+	Status      string   `json:"status"`
+	PlanID      string   `json:"planId,omitempty"`
+	Events      UIEvents `json:"events"`
+	Error       *UIError `json:"error,omitempty"`
+	HasChanges  *bool    `json:"hasChanges,omitempty"`
+	RefreshOnly bool     `json:"refreshOnly,omitempty"`
 }
 
 func (r *UIResult) Render(writer io.Writer, format UIOutput) error {
@@ -202,7 +203,14 @@ func (r *UIResult) renderTable(writer io.Writer) error {
 	if r.HasChanges != nil && !*r.HasChanges {
 		return writeUITable(writer, []byte("No changes.\n"))
 	}
+	if r.RefreshOnly {
+		return r.renderRefreshOnlyTable(writer)
+	}
 
+	return r.renderResourceTable(writer)
+}
+
+func (r *UIResult) renderResourceTable(writer io.Writer) error {
 	var summary *ChangeSummary
 	var applying bool
 
@@ -230,6 +238,51 @@ func (r *UIResult) renderTable(writer io.Writer) error {
 		}
 
 		data = fmt.Appendf(data, format, summary.Add, summary.Change, summary.Remove)
+	}
+
+	data, err := r.Events.appendOutputsTable(data, applying)
+	if err != nil {
+		return err
+	}
+
+	if r.PlanID != "" {
+		data = fmt.Appendf(data, "\nPlan ID: %s\n", r.PlanID)
+	}
+
+	return writeUITable(writer, data)
+}
+
+func (r *UIResult) renderRefreshOnlyTable(writer io.Writer) error {
+	applying := r.Operation == OperationApply
+	var data []byte
+
+	if applying {
+		data = []byte("Workspace state refreshed. No infrastructure resources were changed.\n")
+	} else {
+		for _, event := range r.Events {
+			if event.Type != MessageResourceDrift || event.Change == nil {
+				continue
+			}
+
+			if len(data) == 0 {
+				data = []byte("RESOURCE\tOBSERVED CHANGE\n")
+			}
+
+			data = fmt.Appendf(
+				data,
+				"%s\t%s\n",
+				event.Change.Resource.Address,
+				event.Change.Action,
+			)
+		}
+
+		if len(data) > 0 {
+			data = append(data, '\n')
+		}
+		data = append(
+			data,
+			"Refresh-only plan: update recorded state and outputs. No infrastructure changes.\n"...,
+		)
 	}
 
 	data, err := r.Events.appendOutputsTable(data, applying)

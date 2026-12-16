@@ -107,7 +107,7 @@ func (t *Tofu) Init(ctx context.Context, workspaceName, workingDir string, stdou
 func (t *Tofu) Plan(
 	ctx context.Context,
 	workspaceName, workingDir, outDir string,
-	destroy bool,
+	destroy, refreshOnly bool,
 	replace []string,
 	lockTimeout time.Duration,
 	stdout, stderr io.Writer,
@@ -125,6 +125,10 @@ func (t *Tofu) Plan(
 
 	if destroy {
 		args = append(args, "-destroy")
+	}
+
+	if refreshOnly {
+		args = append(args, "-refresh-only")
 	}
 
 	for _, address := range replace {

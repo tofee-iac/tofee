@@ -81,6 +81,7 @@ const (
 )
 
 const (
-	PlanModeApply   = "apply"
-	PlanModeDestroy = "destroy"
+	PlanModeApply       = "apply"
+	PlanModeDestroy     = "destroy"
+	PlanModeRefreshOnly = "refresh-only"
 )

@@ -39,6 +39,7 @@ const (
 // OpenTofu's JSON UI message names are defined in its internal/command/views/json
 // package, which cannot be imported here. Keep these values aligned with it.
 const (
+	MessageResourceDrift = "resource_drift"
 	MessageDiagnostic    = "diagnostic"
 	MessagePlannedChange = "planned_change"
 	MessageChangeSummary = "change_summary"

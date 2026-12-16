@@ -197,7 +197,8 @@ func (i *ApplyInput) validateStateRemoval() error {
 }
 
 type ApplyResult struct {
-	Events tofu.UIEvents `json:"events"`
+	Events      tofu.UIEvents `json:"events"`
+	RefreshOnly bool          `json:"refreshOnly,omitempty"`
 }
 
 func GetWorkspaceNameFromWorkflowID(workflowID string) (string, error) {
@@ -700,7 +701,8 @@ func stackWorkflowApplyUpdateHandler(ctx workflow.Context, state *stackState, in
 	state.ContinueAsNewRequested = true
 
 	return &ApplyResult{
-		Events: events,
+		Events:      events,
+		RefreshOnly: savedPlan != nil && savedPlan.RefreshOnly,
 	}, nil
 }
 
@@ -970,6 +972,7 @@ func stackWorkflowPlanUpdateHandler(ctx workflow.Context, state *stackState, inp
 		WorkflowID:    workflow.GetInfo(ctx).WorkflowExecution.ID,
 		RevisionID:    revisionID,
 		Destroy:       input.Destroy,
+		RefreshOnly:   input.RefreshOnly,
 		FilePath:      input.FilePath,
 		OperationID:   workflow.GetCurrentUpdateInfo(ctx).ID,
 		Replace:       input.Replace,
@@ -977,9 +980,8 @@ func stackWorkflowPlanUpdateHandler(ctx workflow.Context, state *stackState, inp
 		CommonTimeout: input.CommonTimeout,
 	}
 
-	if input.Destroy {
+	if input.Destroy || input.RefreshOnly {
 		if len(state.Snapshot) == 0 {
-			// Ensure we use the snapshot to delete the resources
 			return nil, temporal.NewNonRetryableApplicationError(
 				"Workspace has no successfully applied configuration snapshot",
 				tofee.TypeSnapshotUnavailable,
@@ -994,6 +996,7 @@ func stackWorkflowPlanUpdateHandler(ctx workflow.Context, state *stackState, inp
 			"Creating plan from workspace snapshot",
 			"revisionId", revisionID,
 			"destroy", input.Destroy,
+			"refreshOnly", input.RefreshOnly,
 		)
 	}
 

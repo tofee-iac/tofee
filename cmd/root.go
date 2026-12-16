@@ -131,22 +131,32 @@ func (c *commonOpts) addExecutionFlags(cmd *cobra.Command) {
 }
 
 func (c *commonOpts) prepareFilePath(cmd *cobra.Command, args []string) error {
-	destroy := false
-	if cmd.Flags().Lookup("destroy") != nil {
-		var err error
-		destroy, err = cmd.Flags().GetBool("destroy")
+	snapshotFlag := ""
+	for _, name := range []string{"destroy", "refresh-only"} {
+		if cmd.Flags().Lookup(name) == nil {
+			continue
+		}
+
+		enabled, err := cmd.Flags().GetBool(name)
 		if err != nil {
 			return err
 		}
+		if enabled {
+			snapshotFlag = name
+			break
+		}
 	}
 
-	ignoreFilePath := destroy || len(args) > 0
+	ignoreFilePath := snapshotFlag != "" || len(args) > 0
 
 	if ignoreFilePath {
 		if cmd.Flags().Changed("file-path") {
 			message := "--file-path is ignored when applying a saved plan; using the plan's configuration snapshot."
-			if destroy {
-				message = "--file-path is ignored with --destroy; using the workspace's stored configuration snapshot."
+			if snapshotFlag != "" {
+				message = fmt.Sprintf(
+					"--file-path is ignored with --%s; using the workspace's stored configuration snapshot.",
+					snapshotFlag,
+				)
 			}
 
 			log.Warn().Msg(message)
@@ -407,6 +417,7 @@ func newRootCmd() (cmd *cobra.Command, closeLogger func() error) {
 		newImportCmd(opts.temporalOpts),
 		newOutputCmd(opts.temporalOpts),
 		newPlanCmd(opts.temporalOpts),
+		newRefreshCmd(),
 		newShowCmd(opts.temporalOpts),
 		newStateCmd(opts.temporalOpts),
 		newTaintCmd(),

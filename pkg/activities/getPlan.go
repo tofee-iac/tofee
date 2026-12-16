@@ -44,6 +44,7 @@ type GetPlanResult struct {
 	IsReady        bool       `json:"isReady"`
 	Plan           []byte     `json:"plan,omitempty"`
 	PlanFile       string     `json:"planFile,omitempty"`
+	RefreshOnly    bool       `json:"refreshOnly,omitempty"`
 	RevisionID     *uuid.UUID `json:"revisionId"`
 	Snapshot       []byte     `json:"snapshot,omitempty"`
 	WorkflowID     string     `json:"workflowId"`

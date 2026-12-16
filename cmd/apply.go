@@ -113,6 +113,7 @@ func applyCmd(opts *applyCmdOpts, temporalOpts *temporal.TemporalOpts) func(cmd 
 		}
 		if result != nil {
 			uiResult.Events = result.Events
+			uiResult.RefreshOnly = result.RefreshOnly
 		}
 
 		if err := opts.renderResult(cmd, uiResult, err); err != nil {

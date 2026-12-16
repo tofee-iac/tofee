@@ -31,8 +31,9 @@ import (
 type planCmdOpts struct {
 	commonOpts
 
-	Destroy bool
-	Replace []string
+	Destroy     bool
+	RefreshOnly bool
+	Replace     []string
 }
 
 func createPlan(
@@ -45,6 +46,7 @@ func createPlan(
 		Str("workspace", workspaceName).
 		Str("filePath", input.FilePath).
 		Bool("destroy", input.Destroy).
+		Bool("refreshOnly", input.RefreshOnly).
 		Dur("lockTimeout", input.LockTimeout).
 		Dur("timeout", input.GetTimeout()).
 		Int32("maxAttempts", input.RetryPolicy().MaximumAttempts).
@@ -89,9 +91,11 @@ func planCmd(opts *planCmdOpts, temporalOpts *temporal.TemporalOpts) func(cmd *c
 			CommonInput: opts.workflowInput(),
 			Destroy:     opts.Destroy,
 			Replace:     opts.Replace,
+			RefreshOnly: opts.RefreshOnly,
 		})
 		uiResult := &tofu.UIResult{
-			Operation: tofu.OperationPlan,
+			Operation:   tofu.OperationPlan,
+			RefreshOnly: opts.RefreshOnly,
 		}
 		if result != nil {
 			uiResult.Events = result.Events
@@ -134,7 +138,12 @@ func newPlanCmd(temporalOpts *temporal.TemporalOpts) *cobra.Command {
 		viper.GetStringSlice("replace"), "Force replacement of a resource instance; may be specified multiple times",
 	)
 
-	cmd.MarkFlagsMutuallyExclusive("replace", "destroy")
+	cmd.Flags().BoolVar(
+		&opts.RefreshOnly, "refresh-only",
+		viper.GetBool("refresh_only"), "Plan state and output updates using the workspace snapshot; --file-path is ignored",
+	)
+
+	cmd.MarkFlagsMutuallyExclusive("replace", "destroy", "refresh-only")
 
 	return cmd
 }
