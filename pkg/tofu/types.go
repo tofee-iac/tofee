@@ -364,28 +364,8 @@ func (e UIEvents) resourceTable(applying bool) []byte {
 }
 
 type uiOutputValue struct {
-	Action    string          `json:"action"`
-	Sensitive bool            `json:"sensitive"`
-	Value     json.RawMessage `json:"value"`
-}
-
-func (v uiOutputValue) displayValue() string {
-	if v.Sensitive {
-		return "(sensitive value)"
-	}
-	if len(v.Value) == 0 {
-		return "(unknown)"
-	}
-
-	if v.Value[0] == '"' {
-		var text string
-		if err := json.Unmarshal(v.Value, &text); err == nil {
-			return text
-		}
-	}
-
-	// Numbers, booleans, null, collections and objects remain JSON.
-	return string(v.Value)
+	OutputValue
+	Action string `json:"action"`
 }
 
 func (e UIEvents) appendOutputsTable(data []byte, applying bool) ([]byte, error) {

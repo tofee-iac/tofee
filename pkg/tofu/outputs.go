@@ -25,24 +25,25 @@ import (
 	"sigs.k8s.io/yaml"
 )
 
-type Outputs map[string]json.RawMessage
+type OutputValue struct {
+	Sensitive bool            `json:"sensitive"`
+	Type      json.RawMessage `json:"type"`
+	Value     json.RawMessage `json:"value"`
+}
+
+type Outputs map[string]OutputValue
 
 func (o Outputs) Render(writer io.Writer, format UIOutput, name string, showSensitive bool) error {
 	selected := o
 	var result any = o
 
 	if name != "" {
-		raw, exists := o[name]
+		value, exists := o[name]
 		if !exists {
 			return fmt.Errorf("output %q not found", name)
 		}
 
-		var value uiOutputValue
-		if err := json.Unmarshal(raw, &value); err != nil {
-			return fmt.Errorf("decode output %q: %w", name, err)
-		}
-
-		selected = Outputs{name: raw}
+		selected = Outputs{name: value}
 		result = value.Value
 	}
 
@@ -69,6 +70,25 @@ func (o Outputs) Render(writer io.Writer, format UIOutput, name string, showSens
 	}
 }
 
+func (v OutputValue) displayValue() string {
+	if v.Sensitive {
+		return "(sensitive value)"
+	}
+	if len(v.Value) == 0 {
+		return "(unknown)"
+	}
+
+	if v.Value[0] == '"' {
+		var text string
+		if err := json.Unmarshal(v.Value, &text); err == nil {
+			return text
+		}
+	}
+
+	// Numbers, booleans, null, collections and objects remain JSON.
+	return string(v.Value)
+}
+
 func (o Outputs) renderTable(writer io.Writer, showSensitive bool) error {
 	if len(o) == 0 {
 		_, err := fmt.Fprintln(writer, "No outputs found.")
@@ -84,10 +104,7 @@ func (o Outputs) renderTable(writer io.Writer, showSensitive bool) error {
 	data := []byte("NAME\tVALUE\n")
 
 	for _, name := range names {
-		var value uiOutputValue
-		if err := json.Unmarshal(o[name], &value); err != nil {
-			return fmt.Errorf("decode output %q: %w", name, err)
-		}
+		value := o[name]
 
 		if showSensitive {
 			value.Sensitive = false
