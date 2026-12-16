@@ -26,9 +26,10 @@ import (
 )
 
 type InitInput struct {
-	Dir         string `json:"directory"`
-	OperationID string `json:"operationId"`
-	WorkflowID  string `json:"workflowId"`
+	Dir         string              `json:"directory"`
+	OperationID string              `json:"operationId"`
+	Variables   tofu.VariableInputs `json:"variables,omitempty"`
+	WorkflowID  string              `json:"workflowId"`
 }
 
 func (a *Activities) Init(ctx context.Context, input *InitInput) error {
@@ -46,7 +47,15 @@ func (a *Activities) Init(ctx context.Context, input *InitInput) error {
 	output := newCommandOutput(ctx, input.WorkflowID, input.OperationID, tofu.OperationInit)
 	defer output.Flush()
 
-	if err := a.tf.Init(ctx, workspaceName, input.Dir, output.Stdout, output.Stderr); err != nil {
+	events, err := a.tf.Init(
+		ctx,
+		workspaceName,
+		input.Dir,
+		input.Variables,
+		output.Stdout,
+		output.Stderr,
+	)
+	if err != nil {
 		logger.Error("Error initialising workspace", "error", err)
 
 		message := output.stderrText.String()
@@ -57,7 +66,7 @@ func (a *Activities) Init(ctx context.Context, input *InitInput) error {
 		return tofee.NewOperationFailureError(
 			tofu.OperationInit,
 			tofee.TypeInitFailed,
-			nil,
+			events,
 			message,
 			err,
 		)

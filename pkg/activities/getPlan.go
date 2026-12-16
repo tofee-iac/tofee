@@ -23,6 +23,7 @@ import (
 	"uuid"
 
 	"github.com/tofee-iac/tofee/pkg/tofee"
+	"github.com/tofee-iac/tofee/pkg/tofu"
 	"go.temporal.io/api/enums/v1"
 	"go.temporal.io/api/serviceerror"
 	"go.temporal.io/sdk/activity"
@@ -37,17 +38,18 @@ type GetPlanInput struct {
 }
 
 type GetPlanResult struct {
-	DependencyLock []byte     `json:"dependencyLock"`
-	Destroy        bool       `json:"destroy,omitempty"`
-	ExecutionDir   string     `json:"executionDir"`
-	FilePath       string     `json:"filePath"`
-	IsReady        bool       `json:"isReady"`
-	Plan           []byte     `json:"plan,omitempty"`
-	PlanFile       string     `json:"planFile,omitempty"`
-	RefreshOnly    bool       `json:"refreshOnly,omitempty"`
-	RevisionID     *uuid.UUID `json:"revisionId"`
-	Snapshot       []byte     `json:"snapshot,omitempty"`
-	WorkflowID     string     `json:"workflowId"`
+	DependencyLock []byte              `json:"dependencyLock"`
+	Destroy        bool                `json:"destroy,omitempty"`
+	ExecutionDir   string              `json:"executionDir"`
+	FilePath       string              `json:"filePath"`
+	IsReady        bool                `json:"isReady"`
+	Plan           []byte              `json:"plan,omitempty"`
+	PlanFile       string              `json:"planFile,omitempty"`
+	RefreshOnly    bool                `json:"refreshOnly,omitempty"`
+	RevisionID     *uuid.UUID          `json:"revisionId"`
+	Snapshot       []byte              `json:"snapshot,omitempty"`
+	Variables      tofu.VariableInputs `json:"variables,omitempty"`
+	WorkflowID     string              `json:"workflowId"`
 }
 
 func (a *Activities) GetPlan(ctx context.Context, input *GetPlanInput) (*GetPlanResult, error) {

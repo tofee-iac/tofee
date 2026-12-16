@@ -23,6 +23,7 @@ import (
 	"uuid"
 
 	"github.com/tofee-iac/tofee/pkg/tofee"
+	"github.com/tofee-iac/tofee/pkg/tofu"
 	"go.temporal.io/api/enums/v1"
 	"go.temporal.io/api/serviceerror"
 	"go.temporal.io/sdk/activity"
@@ -33,9 +34,10 @@ import (
 const GetSnapshotQuery = "getSnapshot"
 
 type GetStackSnapshotResult struct {
-	Snapshot   []byte     `json:"snapshot"`
-	RevisionID *uuid.UUID `json:"revisionId"`
-	RunID      string     `json:"runId"`
+	Snapshot   []byte              `json:"snapshot"`
+	RevisionID *uuid.UUID          `json:"revisionId"`
+	RunID      string              `json:"runId"`
+	Variables  tofu.VariableInputs `json:"variables,omitempty"`
 }
 
 func (a *Activities) GetStackSnapshot(ctx context.Context, workflowID string) (*GetStackSnapshotResult, error) {

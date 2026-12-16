@@ -29,13 +29,14 @@ import (
 )
 
 type PlanInput struct {
-	Destroy     bool          `json:"destroy,omitempty"`
-	Dir         string        `json:"directory"`
-	LockTimeout time.Duration `json:"lockTimeout,omitempty"`
-	OperationID string        `json:"operationId"`
-	RefreshOnly bool          `json:"refreshOnly,omitempty"`
-	Replace     []string      `json:"replace,omitempty"`
-	WorkflowID  string        `json:"workflowId"`
+	Destroy     bool                `json:"destroy,omitempty"`
+	Dir         string              `json:"directory"`
+	LockTimeout time.Duration       `json:"lockTimeout,omitempty"`
+	OperationID string              `json:"operationId"`
+	RefreshOnly bool                `json:"refreshOnly,omitempty"`
+	Replace     []string            `json:"replace,omitempty"`
+	Variables   tofu.VariableInputs `json:"variables,omitempty"`
+	WorkflowID  string              `json:"workflowId"`
 }
 
 type PlanResult struct {
@@ -53,6 +54,7 @@ func (a *Activities) Plan(ctx context.Context, input *PlanInput) (*PlanResult, e
 		"destroy", input.Destroy,
 		"refreshOnly", input.RefreshOnly,
 		"replaceCount", len(input.Replace),
+		"variableInputCount", len(input.Variables),
 	)
 
 	stopHeartbeat := a.startHeartbeat(ctx)
@@ -78,6 +80,7 @@ func (a *Activities) Plan(ctx context.Context, input *PlanInput) (*PlanResult, e
 		input.Destroy,
 		input.RefreshOnly,
 		input.Replace,
+		input.Variables,
 		input.LockTimeout,
 		output.Stdout,
 		output.Stderr,

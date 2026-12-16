@@ -43,9 +43,10 @@ const PlanWorkflowInvalidateSignal = "invalidatePlan"
 type PlanInput struct {
 	CommonInput
 
-	Destroy     bool     `json:"destroy,omitempty"`
-	RefreshOnly bool     `json:"refreshOnly,omitempty"`
-	Replace     []string `json:"replace,omitempty"`
+	Destroy     bool                `json:"destroy,omitempty"`
+	RefreshOnly bool                `json:"refreshOnly,omitempty"`
+	Replace     []string            `json:"replace,omitempty"`
+	Variables   tofu.VariableInputs `json:"variables,omitempty"`
 }
 
 func (i *PlanInput) Validate() error {
@@ -157,6 +158,7 @@ func generatePlanWorkflow(ctx workflow.Context, state *PlanState) error {
 		activities.InitInput{
 			Dir:         cloneResult.Dir,
 			OperationID: state.OperationID,
+			Variables:   state.Variables,
 			WorkflowID:  state.WorkflowID,
 		},
 	).Get(ctx, nil); err != nil {
@@ -185,6 +187,7 @@ func generatePlanWorkflow(ctx workflow.Context, state *PlanState) error {
 			LockTimeout: state.LockTimeout,
 			OperationID: state.OperationID,
 			Replace:     state.Replace,
+			Variables:   state.Variables,
 			WorkflowID:  state.WorkflowID,
 		},
 	).Get(ctx, &planResult); err != nil {

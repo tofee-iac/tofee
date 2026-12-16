@@ -38,11 +38,17 @@ provider "aws" {
 }
 
 resource "aws_s3_bucket" "example" {
-  bucket = "my-example-bucket-${var.workspace}"
+  bucket = "my-${var.name}-bucket-${var.workspace}"
 }
 
 output "bucket_name" {
   value = aws_s3_bucket.example.bucket_domain_name
+}
+
+variable "name" {
+  type        = string
+  description = "Name of resources"
+  default     = "example"
 }
 
 variable "workspace" {

@@ -183,6 +183,7 @@ func ensurePlan(
 		&workflows.PlanInput{
 			CommonInput: opts.workflowInput(),
 			Destroy:     opts.Destroy,
+			Variables:   opts.Variables,
 		},
 	)
 
@@ -236,6 +237,7 @@ func newApplyCmd(temporalOpts *temporal.TemporalOpts) *cobra.Command {
 	}
 
 	opts.addFlags(cmd)
+	opts.addVariableFlags(cmd)
 
 	cmd.Flags().BoolVar(
 		&opts.AutoApprove, "auto-approve",

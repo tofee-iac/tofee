@@ -142,6 +142,7 @@ func DriftWorkflow(ctx workflow.Context, input *DriftInput) (*tofee.DriftData, e
 		WorkflowID:    workspaceID,
 		RevisionID:    snapshot.RevisionID,
 		Snapshot:      snapshot.Snapshot,
+		Variables:     snapshot.Variables,
 		OperationID:   workflow.GetInfo(ctx).WorkflowExecution.RunID,
 		RetryPolicy:   input.RetryPolicy(),
 		CommonTimeout: input.CommonTimeout,
@@ -162,8 +163,7 @@ func DriftWorkflow(ctx workflow.Context, input *DriftInput) (*tofee.DriftData, e
 		return nil, err
 	}
 
-	logger.Info(
-		"Drift detection completed",
+	logger.Info("Drift detection completed",
 		"planId", ready.WorkflowID,
 		"hasChanges", ready.HasChanges, "mode", input.Mode, "revisionId", ready.RevisionID,
 	)

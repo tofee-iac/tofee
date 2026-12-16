@@ -51,6 +51,7 @@ func createPlan(
 		Dur("timeout", input.GetTimeout()).
 		Int32("maxAttempts", input.RetryPolicy().MaximumAttempts).
 		Int("replaceCount", len(input.Replace)).
+		Int("variableInputCount", len(input.Variables)).
 		Msg("Requesting plan")
 	result, err := updateStackWorkflow[workflows.PlanResult](
 		cmd,
@@ -92,6 +93,7 @@ func planCmd(opts *planCmdOpts, temporalOpts *temporal.TemporalOpts) func(cmd *c
 			Destroy:     opts.Destroy,
 			Replace:     opts.Replace,
 			RefreshOnly: opts.RefreshOnly,
+			Variables:   opts.Variables,
 		})
 		uiResult := &tofu.UIResult{
 			Operation:   tofu.OperationPlan,
@@ -127,6 +129,7 @@ func newPlanCmd(temporalOpts *temporal.TemporalOpts) *cobra.Command {
 	)
 
 	opts.addFlags(cmd)
+	opts.addVariableFlags(cmd)
 
 	cmd.Flags().BoolVar(
 		&opts.Destroy, "destroy",

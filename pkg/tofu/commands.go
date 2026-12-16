@@ -87,21 +87,37 @@ func (t *Tofu) Apply(
 	return events, errors.Join(runErr, decodeErr)
 }
 
-func (t *Tofu) Init(ctx context.Context, workspaceName, workingDir string, stdout, stderr io.Writer) error {
-	_, err := t.tofuCmd(
-		ctx,
-		workspaceName,
-		stdout,
-		stderr,
-		FlagChdir, workingDir,
-		OperationInit,
-		"-no-color", //nolint:misspell // OpenTofu flag spelling.
-	)
+func (t *Tofu) Init(
+	ctx context.Context,
+	workspaceName,
+	workingDir string,
+	variables VariableInputs,
+	stdout, stderr io.Writer,
+) (UIEvents, error) {
+	variableArgs, err := variables.Args(workingDir)
 	if err != nil {
-		return fmt.Errorf("error initialising tofu: %w", err)
+		return nil, err
 	}
 
-	return nil
+	args := []string{
+		FlagChdir, workingDir,
+		OperationInit,
+		FlagJSON,
+	}
+	args = append(args, variableArgs...)
+
+	output, runErr := t.tofuCmd(ctx, workspaceName, stdout, stderr, args...)
+	if runErr != nil {
+		runErr = fmt.Errorf("error initialising tofu: %w", runErr)
+	}
+	if output == nil {
+		return nil, runErr
+	}
+
+	events, decodeErr := decodeUIEvents(bytes.NewReader(output.Stdout.Bytes()))
+	runErr = classifyConfigurationFailure(events, runErr)
+
+	return events, errors.Join(runErr, decodeErr)
 }
 
 func (t *Tofu) Plan(
@@ -109,6 +125,7 @@ func (t *Tofu) Plan(
 	workspaceName, workingDir, outDir string,
 	destroy, refreshOnly bool,
 	replace []string,
+	variables VariableInputs,
 	lockTimeout time.Duration,
 	stdout, stderr io.Writer,
 ) (*PlanResult, error) {
@@ -135,6 +152,12 @@ func (t *Tofu) Plan(
 		args = append(args, fmt.Sprintf("-replace=%s", address))
 	}
 
+	variableArgs, err := variables.Args(workingDir)
+	if err != nil {
+		return nil, fmt.Errorf("prepare plan variables: %w", err)
+	}
+	args = append(args, variableArgs...)
+
 	output, runErr := t.tofuCmd(
 		ctx,
 		workspaceName,
@@ -159,15 +182,7 @@ func (t *Tofu) Plan(
 	}
 
 	events, decodeErr := decodeUIEvents(bytes.NewReader(output.Stdout.Bytes()))
-	if runErr != nil {
-		runErr = classifyDiagnosticFailure(
-			events,
-			runErr,
-			ErrInvalidConfiguration,
-			"Reference to undeclared resource",
-			"Invalid resource type",
-		)
-	}
+	runErr = classifyConfigurationFailure(events, runErr)
 
 	result := &PlanResult{
 		Events:     events,

@@ -37,17 +37,18 @@ import (
 )
 
 type stackState struct {
-	ApplyInProgress         bool         `json:"applyInProgress"`
-	ContinueAsNewRequested  bool         `json:"continueAsNewRequested,omitempty"`
-	DeleteRequested         bool         `json:"deleteRequested"`
-	DriftPolicy             *DriftPolicy `json:"driftPolicy,omitempty"`
-	DriftPolicyUpdating     bool         `json:"driftPolicyUpdating,omitempty"`
-	LockInfo                *LockRequest `json:"tfLock"`
-	PlanWorkflowIDs         []string     `json:"planWorkflowIds,omitempty"`
-	RevisionID              *uuid.UUID   `json:"revisionId"`
-	Snapshot                []byte       `json:"snapshot,omitempty"`
-	State                   []byte       `json:"tfState"`
-	StateChangedDuringApply bool         `json:"stateChangedDuringApply,omitempty"`
+	ApplyInProgress         bool                `json:"applyInProgress"`
+	ContinueAsNewRequested  bool                `json:"continueAsNewRequested,omitempty"`
+	DeleteRequested         bool                `json:"deleteRequested"`
+	DriftPolicy             *DriftPolicy        `json:"driftPolicy,omitempty"`
+	DriftPolicyUpdating     bool                `json:"driftPolicyUpdating,omitempty"`
+	LockInfo                *LockRequest        `json:"tfLock"`
+	PlanWorkflowIDs         []string            `json:"planWorkflowIds,omitempty"`
+	RevisionID              *uuid.UUID          `json:"revisionId"`
+	Snapshot                []byte              `json:"snapshot,omitempty"`
+	State                   []byte              `json:"tfState"`
+	StateChangedDuringApply bool                `json:"stateChangedDuringApply,omitempty"`
+	Variables               tofu.VariableInputs `json:"variables,omitempty"`
 
 	StreamState *workflowstreams.WorkflowStreamState `json:"streamState,omitempty"`
 }
@@ -601,6 +602,7 @@ func registerStackWorkflowStateQueries(ctx workflow.Context, state *stackState) 
 			return &activities.GetStackSnapshotResult{
 				RevisionID: state.RevisionID,
 				Snapshot:   state.Snapshot,
+				Variables:  state.Variables,
 				RunID:      runID,
 			}, nil
 		},
@@ -664,7 +666,9 @@ func stackWorkflowApplyUpdateHandler(ctx workflow.Context, state *stackState, in
 
 	defer pruneCloneDirectory(ctx, cloneResult.Dir)
 
-	snapshot, err := prepareStackWorkflowApply(ctx, savedPlan, cloneResult.Dir)
+	snapshot, err := prepareStackWorkflowApply(
+		ctx, savedPlan, cloneResult.Dir, state.Variables,
+	)
 	if err != nil {
 		return nil, err
 	}
@@ -696,6 +700,9 @@ func stackWorkflowApplyUpdateHandler(ctx workflow.Context, state *stackState, in
 
 	logger.Info("Apply completed; recording configuration snapshot", "planId", input.PlanID, "eventCount", len(events))
 	state.Snapshot = snapshot // Store the snapshot for drift detection
+	if savedPlan != nil {
+		state.Variables = savedPlan.Variables
+	}
 
 	applySucceeded = true
 	state.ContinueAsNewRequested = true
@@ -801,13 +808,19 @@ func prepareStackWorkflowApply(
 	ctx workflow.Context,
 	savedPlan *activities.GetPlanResult,
 	dir string,
+	variables tofu.VariableInputs,
 ) ([]byte, error) {
 	logger := workflow.GetLogger(ctx)
+
+	if savedPlan != nil {
+		variables = savedPlan.Variables
+	}
 
 	logger.Info("Running init activity")
 	if err := workflow.ExecuteActivity(ctx, a.Init, activities.InitInput{
 		Dir:         dir,
 		OperationID: workflow.GetCurrentUpdateInfo(ctx).ID,
+		Variables:   variables,
 		WorkflowID:  workflow.GetInfo(ctx).WorkflowExecution.ID,
 	}).Get(ctx, nil); err != nil {
 		logger.Error("Error executing init activity", "error", err)
@@ -977,6 +990,7 @@ func stackWorkflowPlanUpdateHandler(ctx workflow.Context, state *stackState, inp
 		OperationID:   workflow.GetCurrentUpdateInfo(ctx).ID,
 		Replace:       input.Replace,
 		RetryPolicy:   input.RetryPolicy(),
+		Variables:     input.Variables,
 		CommonTimeout: input.CommonTimeout,
 	}
 
@@ -991,6 +1005,10 @@ func stackWorkflowPlanUpdateHandler(ctx workflow.Context, state *stackState, inp
 
 		planState.FilePath = ""
 		planState.Snapshot = state.Snapshot
+		planState.Variables = append(
+			slices.Clone(state.Variables),
+			input.Variables...,
+		)
 
 		logger.Info(
 			"Creating plan from workspace snapshot",

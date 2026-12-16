@@ -42,13 +42,14 @@ type planExportOpts struct {
 }
 
 type metadata struct {
-	FormatVersion int       `json:"formatVersion"`
-	PlanID        string    `json:"planId"`
-	Workspace     string    `json:"workspace"`
-	RevisionID    string    `json:"revisionId"`
-	Mode          string    `json:"mode"`
-	CreatedAt     time.Time `json:"createdAt"`
-	ExportedAt    time.Time `json:"exportedAt"`
+	FormatVersion int                 `json:"formatVersion"`
+	PlanID        string              `json:"planId"`
+	Workspace     string              `json:"workspace"`
+	RevisionID    string              `json:"revisionId"`
+	Mode          string              `json:"mode"`
+	Variables     tofu.VariableInputs `json:"variables,omitempty"`
+	CreatedAt     time.Time           `json:"createdAt"`
+	ExportedAt    time.Time           `json:"exportedAt"`
 }
 
 func newPlanExportCmd(temporalOpts *temporal.TemporalOpts) *cobra.Command {
@@ -190,9 +191,8 @@ func runPlanExportCmd(temporalOpts *temporal.TemporalOpts, opts *planExportOpts)
 			return err
 		}
 
-		l.Info().
-			Int("planBytes", len(data.Plan)).
-			Int("snapshotBytes", len(data.Snapshot)).
+		l.Info().Int("planBytes", len(data.Plan)).Int("snapshotBytes", len(data.Snapshot)).
+			Int("variableInputCount", len(data.Variables)).
 			Msg("Plan artifacts retrieved")
 
 		// Create a folder in format <directory>
@@ -240,6 +240,7 @@ func runPlanExportCmd(temporalOpts *temporal.TemporalOpts, opts *planExportOpts)
 			Workspace:     plan.Workspace,
 			RevisionID:    plan.RevisionID,
 			Mode:          plan.Mode,
+			Variables:     data.Variables,
 			CreatedAt:     plan.CreatedAt,
 			ExportedAt:    time.Now().UTC(),
 		}

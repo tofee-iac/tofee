@@ -47,7 +47,8 @@ var logFilePath string
 type commonOpts struct {
 	workflows.CommonInput
 
-	Output string
+	Output    string
+	Variables tofu.VariableInputs
 }
 
 type rootOpts struct {
@@ -130,6 +131,57 @@ func (c *commonOpts) addExecutionFlags(cmd *cobra.Command) {
 	)
 }
 
+type variableFlag struct {
+	inputs *tofu.VariableInputs
+	file   bool
+}
+
+func (f *variableFlag) String() string {
+	return ""
+}
+
+func (f *variableFlag) Type() string {
+	return "string"
+}
+
+func (f *variableFlag) Set(value string) error {
+	input := tofu.VariableInput{Value: value}
+
+	if f.file {
+		contents, err := os.ReadFile(value)
+		if err != nil {
+			return fmt.Errorf("read variable file %q: %w", value, err)
+		}
+
+		input = tofu.VariableInput{
+			FileName: filepath.Base(value),
+			Contents: contents,
+		}
+	} else {
+		name, _, found := strings.Cut(value, "=")
+		if !found || strings.TrimSpace(name) == "" {
+			return fmt.Errorf("variable must use name=value syntax")
+		}
+	}
+
+	*f.inputs = append(*f.inputs, input)
+
+	return nil
+}
+
+func (c *commonOpts) addVariableFlags(cmd *cobra.Command) {
+	cmd.Flags().Var(
+		&variableFlag{inputs: &c.Variables},
+		strings.TrimPrefix(tofu.FlagVar, "-"),
+		"Set an input variable as name=value; may be repeated",
+	)
+	cmd.Flags().Var(
+		&variableFlag{inputs: &c.Variables, file: true},
+		strings.TrimPrefix(tofu.FlagVarFile, "-"),
+		"Load a local HCL or JSON variable file; may be repeated",
+	)
+}
+
 func (c *commonOpts) prepareFilePath(cmd *cobra.Command, args []string) error {
 	snapshotFlag := ""
 	for _, name := range []string{"destroy", "refresh-only"} {
@@ -180,6 +232,11 @@ func (c *commonOpts) prepareFilePath(cmd *cobra.Command, args []string) error {
 }
 
 func (c *commonOpts) preRunE(cmd *cobra.Command, args []string) error {
+	if len(args) > 0 &&
+		(cmd.Flags().Changed("var") || cmd.Flags().Changed("var-file")) {
+		return fmt.Errorf("variables cannot be supplied when applying a saved plan")
+	}
+
 	if err := c.prepareFilePath(cmd, args); err != nil {
 		return err
 	}

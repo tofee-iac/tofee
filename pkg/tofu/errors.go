@@ -89,3 +89,14 @@ func classifyDiagnosticFailure(
 
 	return cause
 }
+
+func classifyConfigurationFailure(events UIEvents, cause error) error {
+	return classifyDiagnosticFailure(
+		events,
+		cause,
+		ErrInvalidConfiguration,
+		"Reference to undeclared resource",
+		"Invalid resource type",
+		"Variables not allowed",
+	)
+}
