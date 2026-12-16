@@ -34,7 +34,11 @@
     "EXTERNAL_STORAGE_S3_REGION": "us-east-1",
     "EXTERNAL_STORAGE_S3_USE_PATH_STYLE": "true",
     "GIT_REPO": "github.com/tofee-iac/tofee",
-    "TF_PLUGIN_CACHE_DIR": "/tmp/tofee/providers"
+    "TF_PLUGIN_CACHE_DIR": "/tmp/tofee/providers",
+    "TOFEE_ROOT": "/workspaces/tofee"
+  },
+  "remoteEnv": {
+    "PATH": "${containerEnv:PATH}:/workspaces/tofee/dev"
   },
   "forwardPorts": [
     4500,

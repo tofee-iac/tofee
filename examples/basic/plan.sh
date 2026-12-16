@@ -14,8 +14,6 @@
 
 set -euo pipefail
 
-export LOG_LEVEL=debug
-
 echo "Planning changes"
 plan=$(go run ../../ plan -o json)
 

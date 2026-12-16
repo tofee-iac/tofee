@@ -16,8 +16,6 @@
 
 set -euo pipefail
 
-export LOG_LEVEL=debug
-
 echo "Planning destruction"
 plan=$(go run ../../ plan --destroy -o json)
 
