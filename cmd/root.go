@@ -59,6 +59,7 @@ type rootOpts struct {
 	ConvertKeyPath     string
 	DataDir            string
 	LogLevel           string
+	NoColor            bool
 
 	ExternalStorage                     string
 	ExternalStoragePayloadSizeThreshold int
@@ -287,7 +288,7 @@ func (c *commonOpts) renderResult(cmd *cobra.Command, result *tofu.UIResult, ope
 		}
 	}
 
-	if err := result.Render(cmd.OutOrStdout(), tofu.UIOutput(c.Output)); err != nil {
+	if err := renderUIResult(cmd, result, cmd.OutOrStdout(), tofu.UIOutput(c.Output)); err != nil {
 		log.Error().Err(err).Str("format", c.Output).Msg("Unable to render operation result")
 		return err
 	}
@@ -312,6 +313,11 @@ func (c *commonOpts) workflowInput() workflows.CommonInput {
 
 func addRootFlags(rootCmd *cobra.Command, opts *rootOpts) {
 	registerExternalStorageFlags(rootCmd, opts)
+
+	rootCmd.PersistentFlags().BoolVar(
+		&opts.NoColor, "no-color",
+		viper.GetBool("no_color"), "Disable colour in human-readable output",
+	)
 
 	rootCmd.PersistentFlags().StringVar(
 		&opts.CodecEndpoint, tmprl.KeyCodecEndpoint,

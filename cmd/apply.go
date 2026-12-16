@@ -216,10 +216,7 @@ func ensurePlan(
 	}
 
 	preview.Status = tofu.StatusSucceeded
-	if err := preview.Render(
-		cmd.ErrOrStderr(),
-		tofu.OutputTable,
-	); err != nil {
+	if err := renderUIResult(cmd, preview, cmd.ErrOrStderr(), tofu.OutputTable); err != nil {
 		return "", err
 	}
 

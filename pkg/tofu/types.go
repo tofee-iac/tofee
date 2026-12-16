@@ -89,7 +89,7 @@ type UIResult struct {
 	RefreshOnly bool            `json:"refreshOnly,omitempty"`
 }
 
-func (r *UIResult) Render(writer io.Writer, format UIOutput) error {
+func (r *UIResult) renderPlain(writer io.Writer, format UIOutput) error {
 	if r.Events == nil {
 		r.Events = UIEvents{}
 	}
@@ -239,7 +239,7 @@ func (r *UIResult) renderResourceTable(writer io.Writer) error {
 	if summary != nil {
 		format := "\nPlan: %d to create, %d to update, %d to destroy.\n"
 		if applying {
-			format = "\nApplied: %d created, %d updated, %d destroyed.\n"
+			format = "\nApply complete! Resources: %d added, %d changed, %d destroyed.\n"
 		}
 
 		data = fmt.Appendf(data, format, summary.Add, summary.Change, summary.Remove)
