@@ -1,0 +1,16 @@
+{{- if not .Values.controller.enabled }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "tofee.fullname" . }}
+  labels:
+    {{- include "tofee.labels" . | nindent 4 }}
+spec:
+  {{- if not .Values.autoscaling.enabled }}
+  replicas: {{ .Values.replicaCount }}
+  {{- end }}
+  selector:
+    matchLabels:
+      {{- include "tofee.selectorLabels" . | nindent 6 }}
+  {{- include "tofee.podTemplate" . | nindent 2 }}
+ {{- end }}

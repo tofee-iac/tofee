@@ -1,0 +1,14 @@
+apiVersion: v2
+name: tofee
+description: Durable infrastructure as code
+type: application
+version: 0.0.0
+home: https://tofee.org
+maintainers:
+  - name: Simon Emms
+    email: simon@simonemms.com
+    url: https://simonemms.com
+sources:
+  - https://github.com/tofee-iac/tofee
+annotations:
+  org.opencontainers.image.documentation: https://github.com/tofee-iac/tofee/tree/main/charts/tofee

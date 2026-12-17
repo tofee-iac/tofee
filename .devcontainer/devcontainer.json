@@ -11,6 +11,9 @@
     "ghcr.io/mrsimonemms/devcontainers/temporal-mcp:1": {},
     "ghcr.io/azutake/devcontainer-features/go-packages-install:0": {
       "PACKAGES": "github.com/rs/zerolog/cmd/prettylog@latest"
+    },
+    "ghcr.io/rio/features/skaffold:2": {
+      "version": "2.19.0"
     }
   },
   "customizations": {
@@ -43,6 +46,7 @@
   "forwardPorts": [
     4500,
     4566,
+    7080,
     7233,
     8080,
     8233,

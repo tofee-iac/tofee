@@ -456,17 +456,19 @@ func newRootCmd() (cmd *cobra.Command, closeLogger func() error) {
 				return err
 			}
 
-			if err := tofee.SetTofeePath(opts.DataDir); err != nil {
-				return gh.FatalError{
-					Cause: err,
-					Msg:   "Unable to set tofee directory",
+			if cmd != workerCommand {
+				if err := tofee.SetTofeePath(opts.DataDir); err != nil {
+					return gh.FatalError{
+						Cause: err,
+						Msg:   "Unable to set tofee directory",
+					}
 				}
-			}
 
-			if err := tofee.EnsureTofeeDir(); err != nil {
-				return gh.FatalError{
-					Cause: err,
-					Msg:   "Unable to ensure tofee directory exists",
+				if err := tofee.EnsureTofeeDir(); err != nil {
+					return gh.FatalError{
+						Cause: err,
+						Msg:   "Unable to ensure tofee directory exists",
+					}
 				}
 			}
 

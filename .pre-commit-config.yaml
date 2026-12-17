@@ -18,6 +18,7 @@ repos:
           - --no-sort-keys
       - id: check-json
       - id: check-yaml
+        exclude: charts
         args:
           - --allow-multiple-documents
       - id: end-of-file-fixer

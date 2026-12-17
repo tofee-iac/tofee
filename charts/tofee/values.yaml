@@ -1,0 +1,162 @@
+# Default values for tofee.
+# This is a YAML-formatted file.
+# Declare variables to be passed into your templates.
+
+# -- Accepts any of the command line arguments
+config:
+  log-level: info
+  temporal-address: temporal.temporal.svc.cluster.local:7233
+  tmp-dir: /tmp-dir
+
+# -- Additional environment variables
+envvars:
+  # - name: TEMPORAL_ADDRESS
+  #   valueFrom:
+  #     secretKeyRef:
+  #       name: temporal-config
+  #       key: address
+  # - name: TEMPORAL_API_KEY
+  #   valueFrom:
+  #     secretKeyRef:
+  #       name: temporal-config
+  #       key: api-key
+  # - name: TEMPORAL_NAMESPACE
+  #   valueFrom:
+  #     secretKeyRef:
+  #       name: temporal-config
+  #       key: namespace
+  # - name: TEMPORAL_TLS
+  #   value: "true"
+  # - name: LOG_LEVEL
+  #   value: trace
+
+# -- Number of replicas
+replicaCount: 1
+
+image:
+  # -- Image repositiory
+  repository: ghcr.io/tofee-iac/tofee
+  # -- Image pull policy
+  pullPolicy: IfNotPresent
+  # -- Image tag - defaults to the chart's <code>Version</code> if not set
+  tag: ""
+
+# -- Docker registry secret names
+imagePullSecrets: []
+# -- String to partially override name
+nameOverride: ""
+# -- String to fully override names
+fullnameOverride: ""
+
+serviceAccount:
+  # -- Specifies whether a service account should be created
+  create: true
+  # -- Automatically mount a ServiceAccount's API credentials?
+  automount: true
+  # -- Annotations to add to the service account
+  annotations: {}
+  # -- The name of the service account to use. If not set and create is true, a name is generated using the fullname template
+  name: ""
+
+# -- Pod <a href="https://kubernetes.io/docs/concepts/overview/working-with-objects/annotations" target="_blank">annotations</a>
+podAnnotations: {}
+# -- Pod <a href="https://kubernetes.io/docs/concepts/overview/working-with-objects/labels" target="_blank">labels</a>
+podLabels: {}
+
+# -- Pod's <a href="https://kubernetes.io/docs/tasks/configure-pod-container/security-context" target="_blank">security context</a>
+podSecurityContext:
+  runAsNonRoot: true
+  fsGroup: 1000
+  seccompProfile:
+    type: RuntimeDefault
+
+# -- Container's security context
+securityContext:
+  allowPrivilegeEscalation: false
+  readOnlyRootFilesystem: true
+  runAsNonRoot: true
+  capabilities:
+    drop:
+      - ALL
+  seccompProfile:
+    type: RuntimeDefault
+
+service:
+  # -- Service type
+  type: ClusterIP
+  health:
+    # -- Health service port
+    port: 3000
+  metrics:
+    # -- Metrics service port
+    port: 9090
+
+# -- Configure resources available
+resources: {}
+
+livenessProbe:
+  httpGet:
+    # -- Path to demonstrate app liveness
+    path: /livez
+    # -- Port to demonstrate app liveness
+    port: health
+readinessProbe:
+  httpGet:
+    # -- Path to demonstrate app readiness
+    path: /readyz
+    # -- Port to demonstrate app readiness
+    port: health
+
+autoscaling:
+  # -- Autoscaling enabled
+  enabled: false
+  # -- Minimum replicas
+  minReplicas: 1
+  # -- Maximum replicas
+  maxReplicas: 100
+  # -- When to trigger a new replica
+  targetCPUUtilizationPercentage: 80
+  # targetMemoryUtilizationPercentage: 80
+
+# -- Additional volumes on the output Deployment definition.
+volumes: []
+
+# -- Additional volumeMounts on the output Deployment definition.
+volumeMounts: []
+
+# -- Node selector
+nodeSelector: {}
+
+# -- Node toleration
+tolerations: []
+
+# -- Node affinity
+affinity: {}
+
+# -- Deploy with <a href="https://github.com/temporalio/temporal-worker-controller" target="_blank">Temporal Worker Controller</a>
+controller:
+  enabled: false
+
+  connection:
+    hostPort: temporal.temporal.svc.cluster.local:7233
+    # It's your responsiblity to create your connection secrets
+    mutualTLSSecretRef:
+      name: ""
+    apiKeySecretRef:
+      name: ""
+      key: api-key
+
+  rollout:
+    strategy: Progressive
+    steps:
+      - rampPercentage: 10
+        pauseDuration: 5m
+      - rampPercentage: 50
+        pauseDuration: 10m
+
+  sunset:
+    scaledownDelay: 1h
+    deleteDelay: 24h
+
+  workerOptions:
+    temporalNamespace: default

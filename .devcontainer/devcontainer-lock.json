@@ -39,6 +39,11 @@
       "version": "1.0.0",
       "resolved": "ghcr.io/mrsimonemms/devcontainers/temporal-mcp@sha256:9b3ef254f20f4c20bba2ee0d387d1b1a8ab39a90c04cfd72efa7088df1ba38e8",
       "integrity": "sha256:9b3ef254f20f4c20bba2ee0d387d1b1a8ab39a90c04cfd72efa7088df1ba38e8"
+    },
+    "ghcr.io/rio/features/skaffold:2": {
+      "version": "2.0.0",
+      "resolved": "ghcr.io/rio/features/skaffold@sha256:6368d4c207c98008165b8b9e8b0df19ebd9bc6efce7463da16aebcb18c8d7328",
+      "integrity": "sha256:6368d4c207c98008165b8b9e8b0df19ebd9bc6efce7463da16aebcb18c8d7328"
     }
   }
 }
