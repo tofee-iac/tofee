@@ -271,9 +271,11 @@ func StackWorkflow(ctx workflow.Context, state *stackState) error {
 	logger.Info("Continuing as new", "workspace", workflowID, "runId", runID)
 	state.ContinueAsNewRequested = false
 
-	return stream.NewContinueAsNewError(
+	return utils.NewStreamContinueAsNewErrorWithOptions(
 		ctx,
+		stream,
 		StackWorkflow,
+		workflow.ContinueAsNewErrorOptions{InitialVersioningBehavior: workflow.ContinueAsNewVersioningBehaviorAutoUpgrade},
 		func(streamState *workflowstreams.WorkflowStreamState) []any {
 			state.StreamState = streamState
 			return []any{state}

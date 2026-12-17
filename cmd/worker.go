@@ -39,8 +39,25 @@ import (
 )
 
 type workerCmdOpts struct {
-	BackendPort int
-	TmpDir      string
+	BackendPort    int
+	DeploymentName string
+	TmpDir         string
+}
+
+func getDeploymentOptions(enabled bool, opts *workerCmdOpts) worker.DeploymentOptions {
+	o := worker.DeploymentOptions{
+		UseVersioning: enabled,
+	}
+
+	if enabled {
+		o.DefaultVersioningBehavior = workflow.VersioningBehaviorPinned
+		o.Version = worker.WorkerDeploymentVersion{
+			DeploymentName: opts.DeploymentName,
+			BuildID:        GitCommit,
+		}
+	}
+
+	return o
 }
 
 func workerCmd(opts *workerCmdOpts, temporalOpts *temporal.TemporalOpts) func(cmd *cobra.Command, args []string) error {
@@ -85,8 +102,14 @@ func workerCmd(opts *workerCmdOpts, temporalOpts *temporal.TemporalOpts) func(cm
 			}
 		}()
 
+		enableVersioning := GitCommit != ""
+		log.Info().Str("deploymentName", opts.DeploymentName).Str("buildId", GitCommit).Bool("versioned", enableVersioning).Msg("Starting worker")
 		w := worker.New(c, workflows.TaskQueue, worker.Options{
-			SysInfoProvider: sysinfo.SysInfoProvider(),
+			SysInfoProvider:   sysinfo.SysInfoProvider(),
+			DeploymentOptions: getDeploymentOptions(enableVersioning, opts),
+			OnFatalError: func(err error) {
+				log.Error().Err(err).Msg("Error connecting to Temporal server")
+			},
 		})
 
 		if err := registerTemporalDependencies(w, backend, opts); err != nil {
@@ -144,6 +167,12 @@ func newWorkerCmd(temporalOpts *temporal.TemporalOpts) *cobra.Command {
 	cmd.Flags().IntVarP(
 		&opts.BackendPort, "backend-port", "p",
 		viper.GetInt("backend_port"), "Port to use for the backend state server. Use 0 to randomly assign a free port.",
+	)
+
+	viper.SetDefault("deployment_name", "tofee")
+	cmd.Flags().StringVar(
+		&opts.DeploymentName, "deployment-name",
+		viper.GetString("deployment_name"), "Name of the deployment. Used for Temporal versioning purposes.",
 	)
 
 	viper.SetDefault("tmp_dir", os.TempDir())
