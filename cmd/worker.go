@@ -29,7 +29,6 @@ import (
 	"github.com/tofee-iac/tofee/pkg/activities"
 	"github.com/tofee-iac/tofee/pkg/state"
 	tmprl "github.com/tofee-iac/tofee/pkg/temporal"
-	"github.com/tofee-iac/tofee/pkg/tofee"
 	"github.com/tofee-iac/tofee/pkg/tofu"
 	"github.com/tofee-iac/tofee/pkg/workflows"
 	temporal "github.com/zigflow/helpers"
@@ -65,14 +64,6 @@ func workerCmd(opts *workerCmdOpts, temporalOpts *temporal.TemporalOpts) func(cm
 			return err
 		}
 		defer c.Close()
-
-		log.Debug().Str("namespace", temporalOpts.Namespace).Msg("Upserting the search attributes")
-		if err := tofee.EnsureSearchAttributes(cmd.Context(), c, temporalOpts.Namespace); err != nil {
-			return gh.FatalError{
-				Cause: err,
-				Msg:   "Error upserting the search attributes",
-			}
-		}
 
 		log.Info().Str("namespace", temporalOpts.Namespace).Msg("Search attributes registered")
 		backend, err := state.NewStateBackend(cmd.Context(), c, opts.BackendPort)
