@@ -28,12 +28,12 @@ type CommonInput struct {
 	CommonRetryPolicy
 	CommonTimeout
 
-	FilePath string `json:"filePath"`
+	Snapshot []byte `json:"snapshot"`
 }
 
 func (c CommonInput) Validate() error {
-	if c.FilePath == "" {
-		return fmt.Errorf("file path is required")
+	if len(c.Snapshot) == 0 {
+		return fmt.Errorf("configuration snapshot is required")
 	}
 
 	return c.ValidateOptions()

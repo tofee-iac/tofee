@@ -109,7 +109,7 @@ func requestPlan(
 
 	log.Info().
 		Str("workspace", workspaceName).
-		Str("filePath", input.FilePath).
+		Int("snapshotBytes", len(input.Snapshot)).
 		Bool("destroy", input.Destroy).
 		Bool("refreshOnly", input.RefreshOnly).
 		Dur("lockTimeout", input.LockTimeout).

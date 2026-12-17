@@ -44,7 +44,6 @@ type GetPlanResult struct {
 	DependencyLock      []byte              `json:"dependencyLock"`
 	Destroy             bool                `json:"destroy,omitempty"`
 	ExecutionDir        string              `json:"executionDir"`
-	FilePath            string              `json:"filePath"`
 	IsReady             bool                `json:"isReady"`
 	Plan                []byte              `json:"plan,omitempty"`
 	PlanFile            string              `json:"planFile,omitempty"`

@@ -47,6 +47,7 @@ var logFilePath string
 type commonOpts struct {
 	workflows.CommonInput
 
+	FilePath  string `json:"filePath"`
 	Input     bool
 	Output    string
 	Variables tofu.VariableInputs
@@ -277,7 +278,29 @@ func (c *commonOpts) preRunE(cmd *cobra.Command, args []string) error {
 		return fmt.Errorf("retry-backoff must be greater than or equal to one")
 	}
 
-	return c.ValidateOptions()
+	if err := c.ValidateOptions(); err != nil {
+		return err
+	}
+
+	if c.FilePath != "" {
+		log.Info().Str("filePath", c.FilePath).
+			Msg("Creating client configuration snapshot")
+
+		snapshot, err := tofee.CreateSnapshot(cmd.Context(), c.FilePath)
+		if err != nil {
+			return gh.FatalError{
+				Cause: err,
+				Msg:   "Unable to snapshot configuration",
+			}
+		}
+
+		c.Snapshot = snapshot
+
+		log.Info().Int("snapshotBytes", len(snapshot)).
+			Msg("Client configuration snapshot created")
+	}
+
+	return nil
 }
 
 func (c *commonOpts) renderResult(cmd *cobra.Command, result *tofu.UIResult, operationErr error) error {
@@ -405,9 +428,7 @@ func newRootCmd() (cmd *cobra.Command, closeLogger func() error) {
 
 	var workerCommand *cobra.Command
 
-	logWriterClose := func() error {
-		return nil
-	}
+	logWriterClose := func() error { return nil }
 
 	rootCmd := &cobra.Command{
 		Use:           "tofee",

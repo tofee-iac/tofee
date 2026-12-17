@@ -728,7 +728,7 @@ func resolveStackWorkflowApplySource(
 	var savedPlan *activities.GetPlanResult
 
 	cloneInput := activities.CloneInput{
-		FilePath: input.FilePath,
+		Snapshot: input.Snapshot,
 	}
 
 	if input.RemoveAddresses != nil || input.Move != nil ||
@@ -996,10 +996,10 @@ func stackWorkflowPlanUpdateHandler(ctx workflow.Context, state *stackState, inp
 		RevisionID:          revisionID,
 		Destroy:             input.Destroy,
 		RefreshOnly:         input.RefreshOnly,
-		FilePath:            input.FilePath,
 		OperationID:         workflow.GetCurrentUpdateInfo(ctx).ID,
 		Replace:             input.Replace,
 		RetryPolicy:         input.RetryPolicy(),
+		Snapshot:            input.Snapshot,
 		Variables:           input.Variables,
 		VariableEnvironment: input.VariableEnvironment,
 		CommonTimeout:       input.CommonTimeout,
@@ -1014,7 +1014,6 @@ func stackWorkflowPlanUpdateHandler(ctx workflow.Context, state *stackState, inp
 			)
 		}
 
-		planState.FilePath = ""
 		planState.Snapshot = state.Snapshot
 		planState.Variables = append(
 			slices.Clone(state.Variables),

@@ -28,11 +28,11 @@ import (
 	"github.com/tofee-iac/tofee/pkg/tofu"
 
 	"go.temporal.io/sdk/activity"
+	"go.temporal.io/sdk/temporal"
 )
 
 type CloneInput struct {
 	DependencyLock []byte `json:"dependencyLock,omitempty"`
-	FilePath       string `json:"filePath"`
 	Snapshot       []byte `json:"snapshot,omitempty"`
 }
 
@@ -41,35 +41,32 @@ type CloneResult struct {
 }
 
 func (a *Activities) Clone(ctx context.Context, input *CloneInput) (*CloneResult, error) {
+	if input == nil || len(input.Snapshot) == 0 {
+		return nil, temporal.NewNonRetryableApplicationError(
+			"Configuration snapshot is required",
+			tofee.TypeSnapshotUnavailable,
+			nil,
+		)
+	}
+
 	logger := activity.GetLogger(ctx)
-	logger.Debug("Preparing execution directory", "filePath", input.FilePath, "fromSnapshot", len(input.Snapshot) > 0)
+	logger.Debug("Preparing execution directory", "fromSnapshot", len(input.Snapshot) > 0)
 
 	stopHeartbeat := a.startHeartbeat(ctx)
 	defer stopHeartbeat()
 
-	logger.Debug("Creating temporary directory")
+	logger.Debug("Creating execution directory")
 	target, err := os.MkdirTemp(a.tmpDir, "clone-*")
 	if err != nil {
-		logger.Error("Error creating temporary directory", "error", err)
+		logger.Error("Error creating execution directory", "error", err)
 		return nil, err
 	}
 
 	result := &CloneResult{Dir: target}
 
-	if len(input.Snapshot) > 0 {
-		logger.Debug("Restoring configuration snapshot", "target", target)
-
-		if err := tofee.RestoreSnapshot(ctx, target, input.Snapshot); err != nil {
-			return nil, fmt.Errorf("restore configuration snapshot: %w", err)
-		}
-
-		return result, nil
-	}
-
-	logger.Debug("Copying files to temp directory", "target", result.Dir, "source", input.FilePath)
-	if err := os.CopyFS(target, os.DirFS(input.FilePath)); err != nil {
-		logger.Error("Error copying files", "target", target, "source", input.FilePath)
-		return nil, err
+	logger.Debug("Restoring configuration snapshot", "target", target)
+	if err := tofee.RestoreSnapshot(ctx, target, input.Snapshot); err != nil {
+		return nil, fmt.Errorf("restore configuration snapshot: %w", err)
 	}
 
 	if len(input.DependencyLock) > 0 {

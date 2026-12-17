@@ -94,13 +94,16 @@ func applyCmd(opts *applyCmdOpts, temporalOpts *temporal.TemporalOpts) func(cmd 
 				Msg("Skipping approval: saved plan supplied or automatic approval requested")
 		}
 
+		applyOptions := opts.workflowInput()
+		applyOptions.Snapshot = nil
+
 		result, err := updateStackWorkflow[workflows.ApplyResult](
 			cmd,
 			c,
 			workspaceName,
 			workflows.StackWorkflowApplyUpdate,
 			&workflows.ApplyInput{
-				CommonInput: opts.workflowInput(),
+				CommonInput: applyOptions,
 				Destroy:     opts.Destroy,
 				PlanID:      planID,
 			},

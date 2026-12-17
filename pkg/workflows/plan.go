@@ -175,7 +175,7 @@ func generatePlanWorkflow(ctx workflow.Context, state *PlanState) error {
 
 	logger.Info("Running clone activity")
 	var cloneResult *activities.CloneResult
-	cloneInput := activities.CloneInput{FilePath: state.FilePath, Snapshot: state.Snapshot}
+	cloneInput := activities.CloneInput{Snapshot: state.Snapshot}
 	if err := workflow.ExecuteActivity(ctx, a.Clone, cloneInput).Get(ctx, &cloneResult); err != nil {
 		return fmt.Errorf("error executing clone activity: %w", err)
 	}

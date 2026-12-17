@@ -28,7 +28,69 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+
+	"github.com/tofee-iac/tofee/pkg/tofu"
 )
+
+func CreateSnapshot(ctx context.Context, dir string) ([]byte, error) {
+	dir, err := filepath.EvalSymlinks(dir)
+	if err != nil {
+		return nil, fmt.Errorf("resolve snapshot directory: %w", err)
+	}
+
+	info, err := os.Stat(dir)
+	if err != nil {
+		return nil, fmt.Errorf("read snapshot directory: %w", err)
+	}
+	if !info.IsDir() {
+		return nil, fmt.Errorf("snapshot source is not a directory: %s", dir)
+	}
+
+	var output bytes.Buffer
+
+	compressed, err := gzip.NewWriterLevel(&output, gzip.BestCompression)
+	if err != nil {
+		return nil, fmt.Errorf("create snapshot compressor: %w", err)
+	}
+
+	archive := tar.NewWriter(compressed)
+
+	walkErr := filepath.WalkDir(dir, func(path string, entry fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+
+		name, err := filepath.Rel(dir, path)
+		if err != nil {
+			return err
+		}
+		if name == "." {
+			return nil
+		}
+
+		if excludeSnapshotEntry(name, entry) {
+			if entry.IsDir() {
+				return filepath.SkipDir
+			}
+			return nil
+		}
+
+		return writeSnapshotEntry(archive, path, name, entry)
+	})
+
+	// Finalise tar before gzip, including when walking fails.
+	tarErr := archive.Close()
+	gzipErr := compressed.Close()
+
+	if err := errors.Join(walkErr, tarErr, gzipErr); err != nil {
+		return nil, fmt.Errorf("create configuration snapshot: %w", err)
+	}
+
+	return output.Bytes(), nil
+}
 
 func RestoreSnapshot(ctx context.Context, dir string, snapshot []byte) (retErr error) {
 	compressed, err := gzip.NewReader(bytes.NewReader(snapshot))
@@ -79,6 +141,25 @@ func RestoreSnapshot(ctx context.Context, dir string, snapshot []byte) (retErr e
 	return nil
 }
 
+func excludeSnapshotEntry(name string, entry fs.DirEntry) bool {
+	if entry.IsDir() {
+		switch entry.Name() {
+		case tofu.DataDirectory, ".git", ".tofee":
+			return true
+		}
+
+		return false
+	}
+
+	if strings.HasPrefix(entry.Name(), tofu.StateFile) ||
+		entry.Name() == tofu.StateLockFile ||
+		entry.Name() == tofu.ErroredStateFile {
+		return true
+	}
+
+	return name == tofu.PlanFile
+}
+
 func restoreSnapshotEntry(root *os.Root, archive *tar.Reader, header *tar.Header) error {
 	name, err := filepath.Localize(strings.TrimSuffix(header.Name, "/"))
 	if err != nil || !filepath.IsLocal(name) {
@@ -123,4 +204,49 @@ func restoreSnapshotEntry(root *os.Root, archive *tar.Reader, header *tar.Header
 	default:
 		return fmt.Errorf("unsupported snapshot entry type: %d", header.Typeflag)
 	}
+}
+
+func writeSnapshotEntry(archive *tar.Writer, path, name string, entry fs.DirEntry) error {
+	info, err := entry.Info()
+	if err != nil {
+		return err
+	}
+
+	var link string
+	if info.Mode()&os.ModeSymlink != 0 {
+		link, err = os.Readlink(path)
+		if err != nil {
+			return err
+		}
+	}
+
+	if !info.IsDir() && !info.Mode().IsRegular() &&
+		info.Mode()&os.ModeSymlink == 0 {
+		return fmt.Errorf("unsupported snapshot file: %s", name)
+	}
+
+	header, err := tar.FileInfoHeader(info, link)
+	if err != nil {
+		return err
+	}
+
+	header.Name = filepath.ToSlash(name)
+
+	if err := archive.WriteHeader(header); err != nil {
+		return err
+	}
+
+	if !info.Mode().IsRegular() {
+		return nil
+	}
+
+	file, err := os.Open(path)
+	if err != nil {
+		return err
+	}
+
+	_, copyErr := io.Copy(archive, file)
+	closeErr := file.Close()
+
+	return errors.Join(copyErr, closeErr)
 }
