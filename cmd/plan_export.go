@@ -57,7 +57,7 @@ func newPlanExportCmd(temporalOpts *temporal.TemporalOpts) *cobra.Command {
 	var opts planExportOpts
 
 	cmd := &cobra.Command{
-		Use:   "export",
+		Use:   "export <plan-id>",
 		Short: "Export a plan",
 		Long: `Export a plan representing what it looked like at the point it was
 created. This represents a snapshot in time, not a contract that it
