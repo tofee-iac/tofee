@@ -99,8 +99,8 @@ func newPlanListCmd(temporalOpts *temporal.TemporalOpts) *cobra.Command {
 		viper.GetBool("all"), "Include generating, failed and closed plans",
 	)
 
-	cmd.Flags().BoolVar(
-		&opts.AllWorkspaces, "all-workspaces",
+	cmd.Flags().BoolVarP(
+		&opts.AllWorkspaces, "all-workspaces", "A",
 		viper.GetBool("all_workspaces"), "Include plans from all workspaces",
 	)
 
