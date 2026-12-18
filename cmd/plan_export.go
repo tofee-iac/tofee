@@ -224,7 +224,7 @@ func runPlanExportCmd(temporalOpts *temporal.TemporalOpts, opts *planExportOpts)
 			}
 		}
 
-		// Save the plan binary to <directory>/plan
+		// Save the plan binary
 		planFile := filepath.Join(opts.Directory, tofu.PlanFile)
 		if err := os.WriteFile(planFile, data.Plan, 0o600); err != nil {
 			return gh.FatalError{

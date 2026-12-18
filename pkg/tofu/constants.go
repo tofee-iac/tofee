@@ -78,8 +78,7 @@ const (
 )
 
 const (
-	PlanFile           = "plan"
-	AppliedPlanFile    = "tofee.tfplan"
+	PlanFile           = "tofee.tfplan"
 	DependencyLockFile = ".terraform.lock.hcl"
 	DataDirectory      = ".terraform"
 	StateDirectory     = "terraform.tfstate.d"

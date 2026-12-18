@@ -114,7 +114,7 @@ func (a *Activities) Apply(ctx context.Context, input *ApplyInput) (tofu.UIEvent
 
 	var planFile string
 	if len(input.Plan) > 0 {
-		planFile = filepath.Join(input.Dir, tofu.AppliedPlanFile)
+		planFile = filepath.Join(input.Dir, tofu.PlanFile)
 
 		if err := os.WriteFile(planFile, input.Plan, 0o600); err != nil {
 			return nil, fmt.Errorf("error writing saved plan: %w", err)
