@@ -12,6 +12,9 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
+ARG TOFU_VERSION=minimal
+FROM ghcr.io/opentofu/opentofu:${TOFU_VERSION} AS tofu
+
 FROM golang AS builder
 ARG GIT_COMMIT
 ARG GIT_REPO="github.com/tofee-iac/tofee"
@@ -29,6 +32,7 @@ RUN go generate ./... \
   -ldflags \
   "-w -s -X $GIT_REPO/cmd.Version=$VERSION -X $GIT_REPO/cmd.GitCommit=$GIT_COMMIT" \
   -o /go/bin/app
+COPY --from=tofu /usr/local/bin/tofu /usr/local/bin/tofu
 COPY --from=cosmtrek/air /go/bin/air /go/bin/air
 ENTRYPOINT [ "air" ]
 
@@ -38,6 +42,7 @@ ARG VERSION
 ENV GIT_COMMIT="${GIT_COMMIT}"
 ENV VERSION="${VERSION}"
 WORKDIR /app
+COPY --from=tofu /usr/local/bin/tofu /usr/local/bin/tofu
 COPY --from=builder /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/ca-certificates.crt
 COPY --from=builder /go/bin/app /app
 USER 65532

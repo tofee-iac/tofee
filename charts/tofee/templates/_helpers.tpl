@@ -116,7 +116,8 @@ template:
         imagePullPolicy: {{ .Values.image.pullPolicy }}
         args:
           - worker
-        {{- range $key, $value := .Values.config }}
+          - {{ printf "--tmp-dir=%v" .Values.tmpVolume.directory | quote }}
+        {{- range $key, $value := omit .Values.config "tmp-dir" }}
           - {{ printf "--%s=%v" $key $value | quote }}
         {{- end }}
         env:
@@ -147,7 +148,7 @@ template:
           {{- toYaml . | nindent 12 }}
         {{- end }}
         volumeMounts:
-          - mountPath: {{ get .Values.config "tmp-dir" | default "/tmp" }}
+          - mountPath: {{ .Values.tmpVolume.directory }}
             name: datadir
         {{- with .Values.volumeMounts }}
           {{- toYaml . | nindent 10 }}
@@ -155,17 +156,8 @@ template:
     volumes:
       # Tofee requires a place to clone data and download providers
       - name: datadir
-        {{- if .Values.controller.enabled }}
-        emptyDir: {}
-        {{- else }}
-        emptyDir:
-          {{- with (.Values.tmpVolume | default dict) }}
-          {{- if .medium | default "" }}
-          medium: {{ .medium }}
-          {{- end }}
-          sizeLimit: {{ .sizeLimit | default "32Mi" }}
-          {{- end }}
-        {{- end }}
+        persistentVolumeClaim:
+          claimName: {{ include "tofee.tmpClaimName" . | quote }}
     {{- with .Values.volumes }}
       {{- toYaml . | nindent 6 }}
     {{- end }}
@@ -181,4 +173,20 @@ template:
     tolerations:
       {{- toYaml . | nindent 8 }}
     {{- end }}
+{{- end }}
+
+{{- define "tofee.tmpClaimName" -}}
+{{- .Values.tmpVolume.existingClaim | default (printf "%s-tmp" (include "tofee.fullname" .)) -}}
+{{- end }}
+
+{{- define "tofee.tmpStorageClassName" -}}
+{{- printf "%s-%s-tmp" .Release.Namespace (include "tofee.fullname" .) -}}
+{{- end }}
+
+{{/*
+Namespace-qualify the bundled NFS provisioner's resource names.
+*/}}
+{{- define "nfs-provisioner.fullname" -}}
+{{- $name := printf "%s-%s-storage" .Release.Namespace .Release.Name -}}
+{{- printf "%s-%s" ($name | trunc 52 | trimSuffix "-") ($name | sha256sum | trunc 10) -}}
 {{- end }}

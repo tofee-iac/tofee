@@ -9,7 +9,7 @@ header:
     - LICENSE
     - "**/.*"
     - "**/go.*"
-    - "**/*.{json,md,toml,yml,yaml,txt}"
+    - "**/*.{json,md,toml,yml,yaml,txt,lock}"
     - "**/.gitkeep"
     - "dev/tofee"
   comment: on-failure

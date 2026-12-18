@@ -39,8 +39,6 @@ deploy:
             temporal-address: temporal.temporal.svc.cluster.local:7233 # Same as controller.connection.hostPort
           securityContext:
             readOnlyRootFilesystem: false
-          tmpVolume:
-            medium: ""
           controller:
             connection:
               hostPort: temporal.temporal.svc.cluster.local:7233 # Same as config.temporal-address

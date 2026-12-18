@@ -51,7 +51,16 @@ helm-img:
 	@docker push "${TMP_IMG}:${TMP_IMG_TAG}"
 .PHONY: helm-img
 
+install:
+	@helm repo add nfs-server-provisioner \
+		https://kubernetes-sigs.github.io/nfs-ganesha-server-and-external-provisioner/
+
+	@helm dependency build charts/tofee
+.PHONY: install
+
 minikube:
+	@$(MAKE) install
+
 	@echo "Starting Minikube"
 	@minikube profile list | grep minikube | grep OK || minikube start --container-runtime=docker
 
