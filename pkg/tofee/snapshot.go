@@ -29,10 +29,34 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/go-git/go-git/v6/plumbing/format/gitignore"
 	"github.com/tofee-iac/tofee/pkg/tofu"
 )
 
 func CreateSnapshot(ctx context.Context, dir string) ([]byte, error) {
+	return createSnapshot(ctx, dir, nil)
+}
+
+func CreateClientSnapshot(ctx context.Context, dir string) ([]byte, error) {
+	contents, err := os.ReadFile(filepath.Join(dir, SnapshotIgnoreFileName))
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return nil, fmt.Errorf("read %s: %w", SnapshotIgnoreFileName, err)
+	}
+
+	var patterns []gitignore.Pattern
+	for line := range strings.SplitSeq(string(contents), "\n") {
+		line = strings.TrimSuffix(line, "\r")
+		if line == "" || strings.HasPrefix(line, "#") {
+			continue
+		}
+
+		patterns = append(patterns, gitignore.ParsePattern(line, nil))
+	}
+
+	return createSnapshot(ctx, dir, gitignore.NewMatcher(patterns))
+}
+
+func createSnapshot(ctx context.Context, dir string, matcher gitignore.Matcher) ([]byte, error) {
 	dir, err := filepath.EvalSymlinks(dir)
 	if err != nil {
 		return nil, fmt.Errorf("resolve snapshot directory: %w", err)
@@ -71,7 +95,11 @@ func CreateSnapshot(ctx context.Context, dir string) ([]byte, error) {
 			return nil
 		}
 
-		if excludeSnapshotEntry(name, entry) {
+		if excludeSnapshotEntry(name, entry) ||
+			(matcher != nil && matcher.Match(
+				strings.Split(filepath.ToSlash(name), "/"),
+				entry.IsDir(),
+			)) {
 			if entry.IsDir() {
 				return filepath.SkipDir
 			}
@@ -144,7 +172,7 @@ func RestoreSnapshot(ctx context.Context, dir string, snapshot []byte) (retErr e
 func excludeSnapshotEntry(name string, entry fs.DirEntry) bool {
 	if entry.IsDir() {
 		switch entry.Name() {
-		case tofu.DataDirectory, ".git", ".tofee":
+		case tofu.DataDirectory, tofu.StateDirectory, ".git", ".tofee":
 			return true
 		}
 
@@ -152,6 +180,7 @@ func excludeSnapshotEntry(name string, entry fs.DirEntry) bool {
 	}
 
 	if strings.HasPrefix(entry.Name(), tofu.StateFile) ||
+		entry.Name() == SnapshotIgnoreFileName ||
 		entry.Name() == tofu.StateLockFile ||
 		entry.Name() == tofu.ErroredStateFile {
 		return true

@@ -20,6 +20,8 @@ const (
 	ErrUnableToCreateClient = "Unable to create client"
 )
 
+const SnapshotIgnoreFileName = ".tofeeignore"
+
 const (
 	TypeUntaintFailed              = "UntaintFailed"
 	TypeApplyFailed                = "ApplyFailed"

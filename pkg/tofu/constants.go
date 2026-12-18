@@ -82,6 +82,7 @@ const (
 	AppliedPlanFile    = "tofee.tfplan"
 	DependencyLockFile = ".terraform.lock.hcl"
 	DataDirectory      = ".terraform"
+	StateDirectory     = "terraform.tfstate.d"
 	StateFile          = "terraform.tfstate"
 	StateLockFile      = ".terraform.tfstate.lock.info"
 	ErroredStateFile   = "errored.tfstate"

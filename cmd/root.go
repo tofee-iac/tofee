@@ -286,7 +286,7 @@ func (c *commonOpts) preRunE(cmd *cobra.Command, args []string) error {
 		log.Info().Str("filePath", c.FilePath).
 			Msg("Creating client configuration snapshot")
 
-		snapshot, err := tofee.CreateSnapshot(cmd.Context(), c.FilePath)
+		snapshot, err := tofee.CreateClientSnapshot(cmd.Context(), c.FilePath)
 		if err != nil {
 			return gh.FatalError{
 				Cause: err,
