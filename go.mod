@@ -12,10 +12,13 @@ require (
 	github.com/zigflow/helpers v0.2.5
 	github.com/zigflow/zigflow v0.18.2
 	go.temporal.io/api v1.64.6
+	go.temporal.io/cloud-sdk v0.24.0
 	go.temporal.io/sdk v1.53.0
 	go.temporal.io/sdk/contrib/sysinfo v0.1.1
 	go.temporal.io/sdk/contrib/workflowstreams v0.1.1
 	golang.org/x/term v0.49.0
+	google.golang.org/grpc v1.86.0
+	google.golang.org/protobuf v1.36.12
 	gopkg.in/natefinch/lumberjack.v2 v2.2.1
 	sigs.k8s.io/yaml v1.6.0
 )
@@ -137,6 +140,4 @@ require (
 	golang.org/x/time v0.16.0 // indirect
 	google.golang.org/genproto/googleapis/api v0.0.0-20261214173527-5f09e1c32006 // indirect
 	google.golang.org/genproto/googleapis/rpc v0.0.0-20261214173527-5f09e1c32006 // indirect
-	google.golang.org/grpc v1.86.0 // indirect
-	google.golang.org/protobuf v1.36.12 // indirect
 )

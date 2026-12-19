@@ -25,12 +25,6 @@ spec:
             - server
             - start-dev
             - --ip=0.0.0.0
-            - --search-attribute=TofeeHasChanges=Bool
-            - --search-attribute=TofeeHasResources=Bool
-            - --search-attribute=TofeePhase=Keyword
-            - --search-attribute=TofeePlanMode=Keyword
-            - --search-attribute=TofeePlanWorkspace=Keyword
-            - --search-attribute=TofeeRevisionID=Keyword
           ports:
             - name: grpc
               containerPort: 7233

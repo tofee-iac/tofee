@@ -2,18 +2,15 @@
 # This is a YAML-formatted file.
 # Declare variables to be passed into your templates.
 
-# -- Accepts any of the command line arguments
-config:
-  log-level: info
-  temporal-address: temporal.temporal.svc.cluster.local:7233
+# -- Accepts any of the worker command line arguments
+config: {}
 
 # -- Additional environment variables
 envvars:
-  # - name: TEMPORAL_ADDRESS
-  #   valueFrom:
-  #     secretKeyRef:
-  #       name: temporal-config
-  #       key: address
+  - name: LOG_LEVEL
+    value: info
+  - name: TEMPORAL_ADDRESS
+    value: temporal.temporal.svc.cluster.local:7233
   # - name: TEMPORAL_API_KEY
   #   valueFrom:
   #     secretKeyRef:
@@ -26,8 +23,6 @@ envvars:
   #       key: namespace
   # - name: TEMPORAL_TLS
   #   value: "true"
-  # - name: LOG_LEVEL
-  #   value: trace
 
 # -- Configure the data storage
 tmpVolume:
@@ -111,6 +106,17 @@ readinessProbe:
     path: /readyz
     # -- Port to demonstrate app readiness
     port: health
+# -- Allow up to three minutes for worker initialization, including search attribute preparation
+startupProbe:
+  httpGet:
+    # -- Liveness endpoint used to confirm startup has completed
+    path: /livez
+    # -- Named port serving the health endpoints
+    port: health
+  # -- Seconds between startup checks
+  periodSeconds: 10
+  # -- Consecutive failures before restarting the container; liveness and readiness probes wait until startup succeeds
+  failureThreshold: 18
 
 autoscaling:
   # -- Autoscaling enabled

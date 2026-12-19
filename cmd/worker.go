@@ -29,19 +29,22 @@ import (
 	"github.com/tofee-iac/tofee/pkg/activities"
 	"github.com/tofee-iac/tofee/pkg/state"
 	tmprl "github.com/tofee-iac/tofee/pkg/temporal"
+	"github.com/tofee-iac/tofee/pkg/tofee"
 	"github.com/tofee-iac/tofee/pkg/tofu"
 	"github.com/tofee-iac/tofee/pkg/workflows"
 	temporal "github.com/zigflow/helpers"
 	"go.temporal.io/sdk/activity"
+	"go.temporal.io/sdk/client"
 	"go.temporal.io/sdk/contrib/sysinfo"
 	"go.temporal.io/sdk/worker"
 	"go.temporal.io/sdk/workflow"
 )
 
 type workerCmdOpts struct {
-	BackendPort    int
-	DeploymentName string
-	TmpDir         string
+	BackendPort          int
+	DeploymentName       string
+	SkipSearchAttributes bool
+	TmpDir               string
 }
 
 func getDeploymentOptions(enabled bool, opts *workerCmdOpts) worker.DeploymentOptions {
@@ -82,7 +85,15 @@ func workerCmd(opts *workerCmdOpts, temporalOpts *temporal.TemporalOpts) func(cm
 		}
 		defer c.Close()
 
-		log.Info().Str("namespace", temporalOpts.Namespace).Msg("Search attributes registered")
+		if !opts.SkipSearchAttributes {
+			if err := prepareWorker(cmd.Context(), c, temporalOpts); err != nil {
+				return err
+			}
+		} else {
+			log.Warn().Str("namespace", temporalOpts.Namespace).
+				Msg("Search attribute preparation skipped; the required definitions must already exist with the correct types")
+		}
+
 		backend, err := state.NewStateBackend(cmd.Context(), c, opts.BackendPort)
 		if err != nil {
 			return gh.FatalError{
@@ -154,12 +165,30 @@ func workerCmd(opts *workerCmdOpts, temporalOpts *temporal.TemporalOpts) func(cm
 	}
 }
 
+func prepareWorker(ctx context.Context, c client.Client, temporalOpts *temporal.TemporalOpts) error {
+	ctx, cancel := context.WithTimeout(ctx, 2*time.Minute)
+	defer cancel()
+
+	logger := log.With().Str("namespace", temporalOpts.Namespace).Logger()
+	logger.Info().Msg("Ensuring search attributes exist")
+	if err := tofee.EnsureSearchAttributes(ctx, c, temporalOpts.Namespace, temporalOpts.APIKey); err != nil {
+		logger.Error().Err(err).Msg("Worker preparation failed")
+		return gh.FatalError{
+			Cause: err,
+			Msg:   fmt.Sprintf("Worker preparation failed for namespace %q: %v", temporalOpts.Namespace, err),
+		}
+	}
+	logger.Info().Msg("Worker preparation completed")
+	return nil
+}
+
 func newWorkerCmd(temporalOpts *temporal.TemporalOpts) *cobra.Command {
 	var opts workerCmdOpts
 
 	cmd := &cobra.Command{
 		Use:   "worker",
 		Short: "Run the Temporal Worker",
+		Args:  cobra.NoArgs,
 		RunE:  workerCmd(&opts, temporalOpts),
 	}
 
@@ -173,6 +202,11 @@ func newWorkerCmd(temporalOpts *temporal.TemporalOpts) *cobra.Command {
 	cmd.Flags().StringVar(
 		&opts.DeploymentName, "deployment-name",
 		viper.GetString("deployment_name"), "Name of the deployment. Used for Temporal versioning purposes.",
+	)
+
+	cmd.Flags().BoolVar(
+		&opts.SkipSearchAttributes, "skip-search-attributes",
+		viper.GetBool("skip_search_attributes"), "Skip check and provisioning of search attributes at runtime",
 	)
 
 	viper.SetDefault("tmp_dir", os.TempDir())

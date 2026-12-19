@@ -17,12 +17,9 @@
 package tofee
 
 import (
-	"context"
 	"uuid"
 
 	"go.temporal.io/api/enums/v1"
-	"go.temporal.io/api/operatorservice/v1"
-	"go.temporal.io/sdk/client"
 	"go.temporal.io/sdk/temporal"
 	"go.temporal.io/sdk/workflow"
 )
@@ -66,20 +63,6 @@ var searchAttributes saMap = saMap{
 	SA_PLAN_MODE:      enums.INDEXED_VALUE_TYPE_KEYWORD,
 	SA_PLAN_WORKSPACE: enums.INDEXED_VALUE_TYPE_KEYWORD,
 	SA_REVISION_ID:    enums.INDEXED_VALUE_TYPE_KEYWORD,
-}
-
-func EnsureSearchAttributes(ctx context.Context, c client.Client, namespace string) error {
-	m := make(map[string]enums.IndexedValueType)
-	for k, v := range searchAttributes {
-		m[k.String()] = v
-	}
-
-	_, err := c.OperatorService().AddSearchAttributes(ctx, &operatorservice.AddSearchAttributesRequest{
-		Namespace:        namespace,
-		SearchAttributes: m,
-	})
-
-	return err
 }
 
 func PlanSearchAttributes(planMode, revisionID, workspaceName string) temporal.SearchAttributes {
