@@ -112,7 +112,7 @@ template:
         securityContext:
           {{- toYaml . | nindent 12 }}
         {{- end }}
-        image: "{{ .Values.image.repository }}:{{ .Values.image.tag | default .Chart.Version }}"
+        image: "{{ .Values.image.repository }}:{{ .Values.image.tag | default (.Chart.AppVersion | default .Chart.Version) }}"
         imagePullPolicy: {{ .Values.image.pullPolicy }}
         args:
           - worker
