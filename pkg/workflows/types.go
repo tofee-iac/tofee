@@ -31,7 +31,7 @@ type CommonInput struct {
 	Snapshot []byte `json:"snapshot"`
 }
 
-func (c CommonInput) Validate() error {
+func (c *CommonInput) Validate() error {
 	if len(c.Snapshot) == 0 {
 		return fmt.Errorf("configuration snapshot is required")
 	}
@@ -39,7 +39,7 @@ func (c CommonInput) Validate() error {
 	return c.ValidateOptions()
 }
 
-func (c CommonInput) ValidateOptions() error {
+func (c *CommonInput) ValidateOptions() error {
 	if err := c.CommonTimeout.Validate(); err != nil {
 		return err
 	}
@@ -107,8 +107,16 @@ func (c CommonRetryPolicy) Validate() error {
 }
 
 type CommonTimeout struct {
-	LockTimeout time.Duration `json:"lockTimeout,omitempty"`
-	Timeout     time.Duration `json:"timeout,omitempty"`
+	HeartbeatTimeout time.Duration `json:"heartbeatTimeout,omitempty"`
+	LockTimeout      time.Duration `json:"lockTimeout,omitempty"`
+	Timeout          time.Duration `json:"timeout,omitempty"`
+}
+
+func (c CommonTimeout) GetHeartbeatTimeout() time.Duration {
+	if c.HeartbeatTimeout == 0 {
+		return DefaultHeartbeatTimeout
+	}
+	return c.HeartbeatTimeout
 }
 
 func (c CommonTimeout) GetTimeout() time.Duration {
@@ -119,6 +127,10 @@ func (c CommonTimeout) GetTimeout() time.Duration {
 }
 
 func (c CommonTimeout) Validate() error {
+	if c.HeartbeatTimeout < 0 {
+		return fmt.Errorf("heartbeat timeout must not be negative")
+	}
+
 	if c.LockTimeout < 0 {
 		return fmt.Errorf("lock timeout must not be negative")
 	}

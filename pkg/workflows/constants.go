@@ -74,6 +74,7 @@ const streamTTL = 15 * time.Minute
 
 const (
 	DefaultActivityTimeout        = time.Hour
+	DefaultHeartbeatTimeout       = time.Minute
 	DefaultMaxAttempts      int32 = 5
 	DefaultRetryInterval          = time.Second
 	DefaultRetryMaxInterval       = time.Minute

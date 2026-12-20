@@ -52,13 +52,15 @@ func (d driftPolicyOutput) Render(writer io.Writer, format tofu.UIOutput) error 
 		table := tabwriter.NewWriter(writer, 0, 4, 2, ' ', 0)
 		_, err := fmt.Fprintf(
 			table,
-			"WORKSPACE\t%s\nSCHEDULE\t%s\nTIMEZONE\tUTC\nJITTER\t%s\nMODE\t%s\nNOTIFY TARGETS\t%s\nTIMEOUT\t%s\n",
+			"WORKSPACE\t%s\nSCHEDULE\t%s\nTIMEZONE\tUTC\nJITTER\t%s\nMODE\t%s\n"+
+				"NOTIFY TARGETS\t%s\nTIMEOUT\t%s\nHEARTBEAT TIMEOUT\t%s\n",
 			d.Policy.WorkspaceName,
 			d.Policy.Schedule,
 			d.Policy.Jitter,
 			d.Policy.Mode,
 			strings.Join(d.Policy.NotifyTargets, ", "),
 			d.Policy.GetTimeout(),
+			d.Policy.GetHeartbeatTimeout(),
 		)
 		if err != nil {
 			return err

@@ -89,6 +89,13 @@ func (c *commonOpts) addFlags(cmd *cobra.Command) {
 }
 
 func (c *commonOpts) addExecutionFlags(cmd *cobra.Command) {
+	viper.SetDefault("heartbeat_timeout", workflows.DefaultHeartbeatTimeout)
+	cmd.Flags().DurationVar(
+		&c.HeartbeatTimeout, "heartbeat-timeout",
+		viper.GetDuration("heartbeat_timeout"),
+		"Maximum time without an Activity heartbeat; zero uses the default",
+	)
+
 	cmd.Flags().DurationVar(
 		&c.LockTimeout, "lock-timeout",
 		viper.GetDuration("lock_timeout"), "Maximum time to wait to acquire the state lock; zero disables waiting",

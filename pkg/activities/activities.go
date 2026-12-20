@@ -39,17 +39,22 @@ type Activities struct {
 }
 
 func (a *Activities) startHeartbeat(ctx context.Context) func() {
+	info := activity.GetInfo(ctx)
+
 	heartbeatCtx, cancel := context.WithCancel(ctx)
 	done := make(chan struct{})
 
-	heartbeatTimeout := 10 * time.Second
+	heartbeatInterval := 30 * time.Second
+	if timeout := info.HeartbeatTimeout; timeout > 0 {
+		heartbeatInterval = min(heartbeatInterval, max(timeout/2, time.Nanosecond))
+	}
 
 	activity.RecordHeartbeat(ctx)
 
 	go func() {
 		defer close(done)
 
-		ticker := time.NewTicker(heartbeatTimeout)
+		ticker := time.NewTicker(heartbeatInterval)
 		defer ticker.Stop()
 
 		for {

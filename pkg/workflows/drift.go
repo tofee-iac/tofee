@@ -114,7 +114,7 @@ func DriftWorkflow(ctx workflow.Context, input *DriftInput) (*tofee.DriftData, e
 
 	activityCtx := workflow.WithActivityOptions(ctx, workflow.ActivityOptions{
 		StartToCloseTimeout: input.GetTimeout(),
-		HeartbeatTimeout:    time.Minute,
+		HeartbeatTimeout:    input.GetHeartbeatTimeout(),
 		RetryPolicy:         input.RetryPolicy(),
 		WaitForCancellation: true,
 	})
@@ -304,7 +304,7 @@ func applyDriftPlan(
 
 	applyCtx := workflow.WithActivityOptions(ctx, workflow.ActivityOptions{
 		StartToCloseTimeout: 24 * time.Hour,
-		HeartbeatTimeout:    time.Minute,
+		HeartbeatTimeout:    input.GetHeartbeatTimeout(),
 		RetryPolicy:         input.RetryPolicy(),
 		WaitForCancellation: true,
 	})

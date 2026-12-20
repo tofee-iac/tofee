@@ -65,6 +65,13 @@ func newDriftConfigureCmd(temporalOpts *temporal.TemporalOpts) *cobra.Command {
 		viper.GetStringSlice("drift_notify_targets"), "Notification Activity name; may be repeated",
 	)
 
+	viper.SetDefault("drift_heartbeat_timeout", workflows.DefaultHeartbeatTimeout)
+	cmd.Flags().DurationVar(
+		&policy.HeartbeatTimeout, "heartbeat-timeout",
+		viper.GetDuration("drift_heartbeat_timeout"),
+		"Maximum time without an Activity heartbeat; zero uses the default",
+	)
+
 	viper.SetDefault("drift_timeout", workflows.DefaultActivityTimeout)
 	cmd.Flags().DurationVar(
 		&policy.Timeout, "timeout",

@@ -652,7 +652,7 @@ func stackWorkflowApplyUpdateHandler(ctx workflow.Context, state *stackState, in
 	ctx = workflow.WithActivityOptions(ctx, workflow.ActivityOptions{
 		StartToCloseTimeout: input.GetTimeout(),
 		RetryPolicy:         input.RetryPolicy(),
-		HeartbeatTimeout:    time.Minute,
+		HeartbeatTimeout:    input.GetHeartbeatTimeout(),
 		WaitForCancellation: true,
 	})
 

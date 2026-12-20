@@ -20,7 +20,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"slices"
-	"time"
 	"uuid"
 
 	"github.com/tofee-iac/tofee/pkg/activities"
@@ -98,7 +97,7 @@ func PlanWorkflow(ctx workflow.Context, state *PlanState) error {
 	ctx = workflow.WithActivityOptions(ctx, workflow.ActivityOptions{
 		StartToCloseTimeout: state.GetTimeout(),
 		RetryPolicy:         retryPolicy,
-		HeartbeatTimeout:    time.Minute,
+		HeartbeatTimeout:    state.GetHeartbeatTimeout(),
 		WaitForCancellation: true,
 	})
 
