@@ -991,6 +991,11 @@ func stackWorkflowPlanUpdateHandler(ctx workflow.Context, state *stackState, inp
 		return nil, err
 	}
 
+	if input.Destroy && len(state.State) == 0 {
+		logger.Info("Nothing to destroy: workspace has no recorded state")
+		return &PlanResult{HasChanges: false}, nil
+	}
+
 	revisionID := state.RevisionID
 
 	planState := &PlanState{

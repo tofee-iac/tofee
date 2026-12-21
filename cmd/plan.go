@@ -132,7 +132,7 @@ func requestPlan(
 		return nil, err
 	}
 
-	if result == nil || result.WorkflowID == "" {
+	if result == nil || (result.HasChanges && result.WorkflowID == "") {
 		return nil, gh.FatalError{
 			Msg: "Planning completed without returning a plan ID",
 		}
