@@ -29,6 +29,7 @@ jobs:
 
   test:
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     needs: metadata
     steps:
       - uses: actions/checkout@v7
@@ -47,14 +48,27 @@ jobs:
         with:
           python-version: 3.x
 
-      - name: Install dependencies
-        run: go install ./...
+      - name: Check module tidiness
+        run: |
+          go mod tidy
+          git diff --exit-code -- go.mod go.sum
 
-      - name: go-vet
-        run: go vet -v ./...
+      - name: Test with race detection and coverage
+        id: tests
+        run: |
+          mkdir -p "$RUNNER_TEMP/coverage"
+          go test -race -covermode=atomic -coverprofile="$RUNNER_TEMP/coverage/coverage.out" -timeout=10m ./...
+          go tool cover -func="$RUNNER_TEMP/coverage/coverage.out"
+          go tool cover -html="$RUNNER_TEMP/coverage/coverage.out" -o "$RUNNER_TEMP/coverage/coverage.html"
 
-      - name: go-test
-        run: go test -v ./...
+      - name: Upload coverage reports
+        if: ${{ !cancelled() && steps.tests.outcome == 'success' }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: test-coverage
+          path: ${{ runner.temp }}/coverage/
+          if-no-files-found: error
+          retention-days: 7
 
       - name: golangci-lint
         uses: golangci/golangci-lint-action@v9
@@ -68,6 +82,9 @@ jobs:
           GIT_REPO: ${{ needs.metadata.outputs.git_repo }}
 
       - uses: pre-commit/action@v3.0.1
+        env:
+          # The dedicated golangci-lint step covers these checks.
+          SKIP: go-vet,go-err-check,go-static-check,golangci-lint
 
   metadata:
     runs-on: ubuntu-latest

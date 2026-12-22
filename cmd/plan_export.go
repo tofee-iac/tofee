@@ -171,101 +171,104 @@ func runPlanExportCmd(temporalOpts *temporal.TemporalOpts, opts *planExportOpts)
 			return err
 		}
 
-		l := log.With().Str("workspace", workspace).Str("planId", planID).Str("directory", opts.Directory).Logger()
-
 		c, err := tmprl.NewConnection(cmd, temporalOpts)
 		if err != nil {
 			return err
 		}
 		defer c.Close()
 
-		// Search for the plan - reject if not found or not ready, but allow everything else
-		l.Info().Msg("Finding plan")
-		plan, err := getPlan(cmd.Context(), c, planID, temporalOpts.Namespace, workspace, true)
-		if err != nil {
-			return err
-		}
+		return opts.run(cmd, c, temporalOpts.Namespace, workspace, planID)
+	}
+}
 
-		l.Info().Msg("Retrieving plan artifacts")
-		data, err := getPlanState(cmd.Context(), c, plan.PlanID, plan.RunID)
-		if err != nil {
-			return err
-		}
-
-		l.Info().Int("planBytes", len(data.Plan)).Int("snapshotBytes", len(data.Snapshot)).
-			Int("variableInputCount", len(data.Variables)).Msg("Plan artifacts retrieved")
-
-		// Create a folder in format <directory>
-		l.Info().Msg("Preparing directory")
-		if err := os.MkdirAll(opts.Directory, 0o755); err != nil {
-			l.Error().Err(err).Msg("Error creating directory")
-			return gh.FatalError{
-				Cause: err,
-				Msg:   fmt.Sprintf("Error creating directory: %s", opts.Directory),
-			}
-		}
-
-		// Decompress the snapshot to <directory>/configuration
-		configurationDir := filepath.Join(opts.Directory, "configuration")
-		l = l.With().Str("configurationDir", configurationDir).Logger()
-
-		l.Info().Msg("Extracting configuration snapshot")
-		if err := os.Mkdir(configurationDir, 0o700); err != nil {
-			return gh.FatalError{
-				Cause: err,
-				Msg:   fmt.Sprintf("Error creating configuration directory: %s", configurationDir),
-			}
-		}
-
-		if err := tofee.RestoreSnapshot(cmd.Context(), configurationDir, data.Snapshot); err != nil {
-			return gh.FatalError{
-				Cause: err,
-				Msg:   fmt.Sprintf("Error extracting configuration snapshot: %s", configurationDir),
-			}
-		}
-
-		// Save the plan binary
-		planFile := filepath.Join(opts.Directory, tofu.PlanFile)
-		if err := os.WriteFile(planFile, data.Plan, 0o600); err != nil {
-			return gh.FatalError{
-				Cause: err,
-				Msg:   fmt.Sprintf("Error writing plan to file: %s", planFile),
-			}
-		}
-
-		// Create metadata.json
-		m := metadata{
-			FormatVersion:       1,
-			PlanID:              plan.PlanID,
-			Workspace:           plan.Workspace,
-			RevisionID:          plan.RevisionID,
-			Mode:                plan.Mode,
-			Variables:           data.Variables,
-			VariableEnvironment: data.VariableEnvironment,
-			CreatedAt:           plan.CreatedAt,
-			ExportedAt:          time.Now().UTC(),
-		}
-		metadataJSON, err := json.MarshalIndent(m, "", "  ")
-		if err != nil {
-			return gh.FatalError{
-				Cause: err,
-				Msg:   "Unable to encode plan export metadata",
-			}
-		}
-
-		metadataFile := filepath.Join(opts.Directory, "metadata.json")
-		l.Debug().Str("file", metadataFile).Msg("Writing plan export metadata")
-
-		if err := os.WriteFile(metadataFile, append(metadataJSON, '\n'), 0o600); err != nil {
-			return gh.FatalError{
-				Cause: err,
-				Msg:   fmt.Sprintf("Error writing metadata to file: %s", metadataFile),
-			}
-		}
-
-		l.Info().Msg("Plan export completed")
-
-		_, err = fmt.Fprintf(cmd.OutOrStdout(), "Tofee plan exported to %s\n", opts.Directory)
+func (opts *planExportOpts) run(cmd *cobra.Command, c client.Client, namespace, workspace, planID string) error {
+	l := log.With().Str("workspace", workspace).Str("planId", planID).Str("directory", opts.Directory).Logger()
+	// Search for the plan - reject if not found or not ready, but allow everything else
+	l.Info().Msg("Finding plan")
+	plan, err := getPlan(cmd.Context(), c, planID, namespace, workspace, true)
+	if err != nil {
 		return err
 	}
+
+	l.Info().Msg("Retrieving plan artifacts")
+	data, err := getPlanState(cmd.Context(), c, plan.PlanID, plan.RunID)
+	if err != nil {
+		return err
+	}
+
+	l.Info().Int("planBytes", len(data.Plan)).Int("snapshotBytes", len(data.Snapshot)).
+		Int("variableInputCount", len(data.Variables)).Msg("Plan artifacts retrieved")
+
+	// Create a folder in format <directory>
+	l.Info().Msg("Preparing directory")
+	if err := os.MkdirAll(opts.Directory, 0o755); err != nil {
+		l.Error().Err(err).Msg("Error creating directory")
+		return gh.FatalError{
+			Cause: err,
+			Msg:   fmt.Sprintf("Error creating directory: %s", opts.Directory),
+		}
+	}
+
+	// Decompress the snapshot to <directory>/configuration
+	configurationDir := filepath.Join(opts.Directory, "configuration")
+	l = l.With().Str("configurationDir", configurationDir).Logger()
+
+	l.Info().Msg("Extracting configuration snapshot")
+	if err := os.Mkdir(configurationDir, 0o700); err != nil {
+		return gh.FatalError{
+			Cause: err,
+			Msg:   fmt.Sprintf("Error creating configuration directory: %s", configurationDir),
+		}
+	}
+
+	if err := tofee.RestoreSnapshot(cmd.Context(), configurationDir, data.Snapshot); err != nil {
+		return gh.FatalError{
+			Cause: err,
+			Msg:   fmt.Sprintf("Error extracting configuration snapshot: %s", configurationDir),
+		}
+	}
+
+	// Save the plan binary
+	planFile := filepath.Join(opts.Directory, tofu.PlanFile)
+	if err := os.WriteFile(planFile, data.Plan, 0o600); err != nil {
+		return gh.FatalError{
+			Cause: err,
+			Msg:   fmt.Sprintf("Error writing plan to file: %s", planFile),
+		}
+	}
+
+	// Create metadata.json
+	m := metadata{
+		FormatVersion:       1,
+		PlanID:              plan.PlanID,
+		Workspace:           plan.Workspace,
+		RevisionID:          plan.RevisionID,
+		Mode:                plan.Mode,
+		Variables:           data.Variables,
+		VariableEnvironment: data.VariableEnvironment,
+		CreatedAt:           plan.CreatedAt,
+		ExportedAt:          time.Now().UTC(),
+	}
+	metadataJSON, err := json.MarshalIndent(m, "", "  ")
+	if err != nil {
+		return gh.FatalError{
+			Cause: err,
+			Msg:   "Unable to encode plan export metadata",
+		}
+	}
+
+	metadataFile := filepath.Join(opts.Directory, "metadata.json")
+	l.Debug().Str("file", metadataFile).Msg("Writing plan export metadata")
+
+	if err := os.WriteFile(metadataFile, append(metadataJSON, '\n'), 0o600); err != nil {
+		return gh.FatalError{
+			Cause: err,
+			Msg:   fmt.Sprintf("Error writing metadata to file: %s", metadataFile),
+		}
+	}
+
+	l.Info().Msg("Plan export completed")
+
+	_, err = fmt.Fprintf(cmd.OutOrStdout(), "Tofee plan exported to %s\n", opts.Directory)
+	return err
 }

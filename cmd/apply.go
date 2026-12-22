@@ -52,79 +52,83 @@ func applyCmd(opts *applyCmdOpts, temporalOpts *temporal.TemporalOpts) func(cmd 
 		}
 		defer c.Close()
 
-		var planID string
-		if len(args) > 0 {
-			planID = args[0]
-		}
+		return opts.run(cmd, args, c, workspaceName)
+	}
+}
 
+func (opts *applyCmdOpts) run(cmd *cobra.Command, args []string, c client.Client, workspaceName string) error {
+	var planID string
+	if len(args) > 0 {
+		planID = args[0]
+	}
+
+	log.Info().
+		Str("workspace", workspaceName).
+		Str("planId", planID).
+		Bool("destroy", opts.Destroy).
+		Bool("autoApprove", opts.AutoApprove).
+		Dur("lockTimeout", opts.LockTimeout).
+		Bool("deleteWorkspace", opts.DeleteWorkspace).
+		Msg("Apply requested")
+	requireApproval := !opts.AutoApprove && planID == ""
+
+	operation := tofu.OperationApply
+	if opts.Destroy {
+		operation = tofu.OperationDestroy
+	}
+
+	log.Debug().Msg("Ensuring a plan exists that can be approved")
+	planID, err := ensurePlan(cmd, opts, c, workspaceName, planID)
+	if err != nil {
+		return err
+	}
+	if planID == "" {
+		return opts.deleteWorkspaceIfRequested(cmd, c, workspaceName)
+	}
+
+	if requireApproval {
+		log.Info().Str("workspace", workspaceName).Str("planId", planID).Msg("Waiting for interactive approval")
+		if err := confirmApply(cmd, workspaceName, planID, operation); err != nil {
+			return err
+		}
+	} else {
 		log.Info().
 			Str("workspace", workspaceName).
 			Str("planId", planID).
-			Bool("destroy", opts.Destroy).
 			Bool("autoApprove", opts.AutoApprove).
-			Dur("lockTimeout", opts.LockTimeout).
-			Bool("deleteWorkspace", opts.DeleteWorkspace).
-			Msg("Apply requested")
-		requireApproval := !opts.AutoApprove && planID == ""
-
-		operation := tofu.OperationApply
-		if opts.Destroy {
-			operation = tofu.OperationDestroy
-		}
-
-		log.Debug().Msg("Ensuring a plan exists that can be approved")
-		planID, err = ensurePlan(cmd, opts, c, workspaceName, planID)
-		if err != nil {
-			return err
-		}
-		if planID == "" {
-			return opts.deleteWorkspaceIfRequested(cmd, c, workspaceName)
-		}
-
-		if requireApproval {
-			log.Info().Str("workspace", workspaceName).Str("planId", planID).Msg("Waiting for interactive approval")
-			if err := confirmApply(cmd, workspaceName, planID, operation); err != nil {
-				return err
-			}
-		} else {
-			log.Info().
-				Str("workspace", workspaceName).
-				Str("planId", planID).
-				Bool("autoApprove", opts.AutoApprove).
-				Msg("Skipping approval: saved plan supplied or automatic approval requested")
-		}
-
-		applyOptions := opts.workflowInput()
-		applyOptions.Snapshot = nil
-
-		result, err := updateStackWorkflow[workflows.ApplyResult](
-			cmd,
-			c,
-			workspaceName,
-			workflows.StackWorkflowApplyUpdate,
-			&workflows.ApplyInput{
-				CommonInput: applyOptions,
-				Destroy:     opts.Destroy,
-				PlanID:      planID,
-			},
-			renderStreamEvent(cmd.ErrOrStderr()),
-		)
-
-		uiResult := &tofu.UIResult{
-			Operation: operation,
-			PlanID:    planID,
-		}
-		if result != nil {
-			uiResult.Events = result.Events
-			uiResult.RefreshOnly = result.RefreshOnly
-		}
-
-		if err := opts.renderResult(cmd, uiResult, err); err != nil {
-			return err
-		}
-
-		return opts.deleteWorkspaceIfRequested(cmd, c, workspaceName)
+			Msg("Skipping approval: saved plan supplied or automatic approval requested")
 	}
+
+	applyOptions := opts.workflowInput()
+	applyOptions.Snapshot = nil
+
+	result, err := updateStackWorkflow[workflows.ApplyResult](
+		cmd,
+		c,
+		workspaceName,
+		workflows.StackWorkflowApplyUpdate,
+		&workflows.ApplyInput{
+			CommonInput: applyOptions,
+			Destroy:     opts.Destroy,
+			PlanID:      planID,
+		},
+		renderStreamEvent(cmd.ErrOrStderr()),
+	)
+
+	uiResult := &tofu.UIResult{
+		Operation: operation,
+		PlanID:    planID,
+	}
+	if result != nil {
+		uiResult.Events = result.Events
+		uiResult.RefreshOnly = result.RefreshOnly
+	}
+
+	if err := opts.renderResult(cmd, uiResult, err); err != nil {
+		return err
+	}
+
+	return opts.deleteWorkspaceIfRequested(cmd, c, workspaceName)
 }
 
 func confirmApply(cmd *cobra.Command, workspaceName, planID, operation string) error {
