@@ -17,12 +17,16 @@
 package temporal
 
 import (
+	"net/http"
+	"net/http/httptest"
 	"strconv"
 	"testing"
 
 	"github.com/spf13/cobra"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	temporal "github.com/zigflow/helpers"
+	"github.com/zigflow/zigflow/pkg/externalstorage"
 	"go.temporal.io/sdk/client"
 )
 
@@ -80,19 +84,54 @@ func TestExternalStorageOptions(t *testing.T) {
 		name, kind, threshold string
 		invalid               bool
 	}{
-		{"disabled", "", "0", false}, {"invalid threshold", "", "-1", true}, {"unknown driver", "unsupported", "0", true},
+		{"storage required", "", "0", true},
+		{"invalid threshold", string(externalstorage.StorageTypeS3), "-1", true},
+		{"unknown driver", "unsupported", "0", true},
+		{"S3 default threshold", string(externalstorage.StorageTypeS3), "0", false},
+		{"S3 explicit threshold", string(externalstorage.StorageTypeS3), "1024", false},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			command := connectionFlags(t)
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				assert.Equal(t, http.MethodHead, r.Method)
+				assert.Equal(t, "/test-bucket", r.URL.Path)
+				w.WriteHeader(http.StatusOK)
+			}))
+			t.Cleanup(server.Close)
 			require.NoError(t, command.Flags().Set(KeyExternalStorage, tt.kind))
 			require.NoError(t, command.Flags().Set(KeyExternalStoragePayloadSizeThreshold, tt.threshold))
+			s3 := &temporal.S3Config{
+				Bucket: "test-bucket", Region: "us-east-1", DriverName: "test.s3", MaxPayloadSize: 1024 * 1024,
+				Endpoint: server.URL, AccessKeyID: "test-access", SecretAccessKey: "test-secret",
+				SessionToken: "test-session", UsePathStyle: true,
+			}
+			for flag, value := range map[string]string{
+				KeyExternalStorageS3Bucket: s3.Bucket, KeyExternalStorageS3Region: s3.Region,
+				KeyExternalStorageS3DriverName: s3.DriverName, KeyExternalStorageS3MaxPayloadSize: strconv.Itoa(s3.MaxPayloadSize),
+				KeyExternalStorageS3Endpoint: s3.Endpoint, KeyExternalStorageS3AccessKeyID: s3.AccessKeyID,
+				KeyExternalStorageS3SecretAccessKey: s3.SecretAccessKey, KeyExternalStorageS3SessionToken: s3.SessionToken,
+				KeyExternalStorageS3UsePathStyle: strconv.FormatBool(s3.UsePathStyle),
+			} {
+				require.NoError(t, command.Flags().Set(flag, value))
+			}
 			option, err := parseExternalStorage(command)
 			if tt.invalid {
 				assert.Error(t, err)
-			} else {
-				assert.NoError(t, err)
-				assert.NotNil(t, option)
+				assert.Nil(t, option)
+				return
 			}
+			require.NoError(t, err)
+			require.NotNil(t, option)
+			config, err := parseS3Config(command)
+			require.NoError(t, err)
+			assert.Equal(t, s3, config.S3Confg)
+			var settings client.Options
+			require.NoError(t, option(&settings))
+			threshold, err := strconv.Atoi(tt.threshold)
+			require.NoError(t, err)
+			assert.Equal(t, threshold, settings.ExternalStorage.PayloadSizeThreshold)
+			require.Len(t, settings.ExternalStorage.Drivers, 1)
+			assert.Equal(t, s3.DriverName, settings.ExternalStorage.Drivers[0].Name())
 		})
 	}
 }

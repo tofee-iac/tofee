@@ -92,10 +92,16 @@ func parseDataConverter(cmd *cobra.Command) ([]temporal.Option, error) {
 }
 
 func parseExternalStorage(cmd *cobra.Command) (temporal.Option, error) {
-	storageType, err := cmd.Flags().GetString(KeyExternalStorage)
+	rawStorageType, err := cmd.Flags().GetString(KeyExternalStorage)
 	if err != nil {
 		return nil, err
 	}
+	if rawStorageType == string(externalstorage.StorageTypeNone) {
+		return nil, gh.FatalError{
+			Msg: "External storage is required; configure --external-storage=s3 and its S3 settings.",
+		}
+	}
+
 	storageThreshold, err := cmd.Flags().GetInt(KeyExternalStoragePayloadSizeThreshold)
 	if err != nil {
 		return nil, err
@@ -104,7 +110,33 @@ func parseExternalStorage(cmd *cobra.Command) (temporal.Option, error) {
 		return nil, fmt.Errorf("storage threshold must be greater than or equal to 0")
 	}
 
-	// S3
+	storageType, err := externalstorage.ParseStorageType(rawStorageType)
+	if err != nil {
+		return nil, err
+	}
+
+	var config *externalstorage.Config
+	switch storageType {
+	case externalstorage.StorageTypeS3:
+		config, err = parseS3Config(cmd)
+	default:
+		return nil, fmt.Errorf("invalid storage type provided")
+	}
+	if err != nil {
+		return nil, err
+	}
+
+	config.PayloadSizeThreshold = storageThreshold
+
+	externalStorage, err := externalstorage.New(cmd.Context(), storageType, config)
+	if err != nil {
+		return nil, err
+	}
+
+	return temporal.WithExternalStorageFactory(*externalStorage), nil
+}
+
+func parseS3Config(cmd *cobra.Command) (*externalstorage.Config, error) {
 	s3Bucket, err := cmd.Flags().GetString(KeyExternalStorageS3Bucket)
 	if err != nil {
 		return nil, err
@@ -142,34 +174,19 @@ func parseExternalStorage(cmd *cobra.Command) (temporal.Option, error) {
 		return nil, err
 	}
 
-	s, err := externalstorage.ParseStorageType(storageType)
-	if err != nil {
-		return nil, err
-	}
-
-	externalStorage, err := externalstorage.New(
-		cmd.Context(),
-		s,
-		&externalstorage.Config{
-			PayloadSizeThreshold: storageThreshold,
-			S3Confg: &temporal.S3Config{
-				Bucket:          s3Bucket,
-				Region:          s3Region,
-				DriverName:      s3DriverName,
-				MaxPayloadSize:  s3MaxPayload,
-				Endpoint:        s3Endpoint,
-				AccessKeyID:     s3AccessKeyID,
-				SecretAccessKey: s3SecretAccessKey,
-				SessionToken:    s3SessionToken,
-				UsePathStyle:    s3UsePathStyle,
-			},
+	return &externalstorage.Config{
+		S3Confg: &temporal.S3Config{
+			Bucket:          s3Bucket,
+			Region:          s3Region,
+			DriverName:      s3DriverName,
+			MaxPayloadSize:  s3MaxPayload,
+			Endpoint:        s3Endpoint,
+			AccessKeyID:     s3AccessKeyID,
+			SecretAccessKey: s3SecretAccessKey,
+			SessionToken:    s3SessionToken,
+			UsePathStyle:    s3UsePathStyle,
 		},
-	)
-	if err != nil {
-		return nil, err
-	}
-
-	return temporal.WithExternalStorageFactory(*externalStorage), nil
+	}, nil
 }
 
 // NewConnection creates a new Temporal client connection common to all Tofee commands
