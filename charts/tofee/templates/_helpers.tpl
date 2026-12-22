@@ -81,6 +81,13 @@ Create the name of the service account to use
 Render the shared Pod template used by both Deployment and WorkerDeployment.
 */}}
 {{- define "tofee.podTemplate" -}}
+{{- $source := required "tmpVolume.source is required" .Values.tmpVolume.source -}}
+{{- if ne (len $source) 1 -}}
+{{- fail "tmpVolume.source must contain exactly one volume source; set emptyDir=null when supplying another source" -}}
+{{- end -}}
+{{- if and (hasKey $source "emptyDir") (or .Values.controller.enabled .Values.autoscaling.enabled (ne (int .Values.replicaCount) 1)) -}}
+{{- fail "emptyDir requires replicaCount=1, autoscaling disabled and controller disabled; configure shared storage for multiple workers" -}}
+{{- end -}}
 template:
   metadata:
     annotations:
@@ -160,8 +167,7 @@ template:
     volumes:
       # Tofee requires a place to clone data and download providers
       - name: datadir
-        persistentVolumeClaim:
-          claimName: {{ include "tofee.tmpClaimName" . | quote }}
+        {{- toYaml $source | nindent 8 }}
     {{- with .Values.volumes }}
       {{- toYaml . | nindent 6 }}
     {{- end }}
@@ -177,20 +183,4 @@ template:
     tolerations:
       {{- toYaml . | nindent 8 }}
     {{- end }}
-{{- end }}
-
-{{- define "tofee.tmpClaimName" -}}
-{{- .Values.tmpVolume.existingClaim | default (printf "%s-tmp" (include "tofee.fullname" .)) -}}
-{{- end }}
-
-{{- define "tofee.tmpStorageClassName" -}}
-{{- printf "%s-%s-tmp" .Release.Namespace (include "tofee.fullname" .) -}}
-{{- end }}
-
-{{/*
-Namespace-qualify the bundled NFS provisioner's resource names.
-*/}}
-{{- define "nfs-provisioner.fullname" -}}
-{{- $name := printf "%s-%s-storage" .Release.Namespace .Release.Name -}}
-{{- printf "%s-%s" ($name | trunc 52 | trimSuffix "-") ($name | sha256sum | trunc 10) -}}
 {{- end }}

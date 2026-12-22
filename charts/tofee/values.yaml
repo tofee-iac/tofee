@@ -26,9 +26,11 @@ envvars:
 
 # -- Configure the data storage
 tmpVolume:
+  # -- Worker execution directory
   directory: /data
-  existingClaim: ""
-  size: 10Gi
+  # -- Kubernetes volume source; emptyDir is intended for single-worker evaluation
+  source:
+    emptyDir: {}
 
 # -- Number of replicas
 replicaCount: 1
@@ -171,10 +173,3 @@ controller:
 
   workerOptions:
     temporalNamespace: default
-
-storage:
-  enabled: true
-  persistence:
-    enabled: false
-  storageClass:
-    create: false

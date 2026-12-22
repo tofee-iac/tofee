@@ -6,6 +6,10 @@ metadata:
   labels:
     {{- include "tofee.labels" . | nindent 4 }}
 spec:
+  {{- if hasKey .Values.tmpVolume.source "emptyDir" }}
+  strategy:
+    type: Recreate
+  {{- end }}
   {{- if not .Values.autoscaling.enabled }}
   replicas: {{ .Values.replicaCount }}
   {{- end }}

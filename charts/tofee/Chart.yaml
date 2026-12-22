@@ -12,9 +12,3 @@ sources:
   - https://github.com/tofee-iac/tofee
 annotations:
   org.opencontainers.image.documentation: https://github.com/tofee-iac/tofee/tree/main/charts/tofee
-dependencies:
-  - name: nfs-server-provisioner
-    alias: storage
-    version: ^1.8.0
-    repository: https://kubernetes-sigs.github.io/nfs-ganesha-server-and-external-provisioner/
-    condition: storage.enabled

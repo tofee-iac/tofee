@@ -16,3 +16,4 @@ go.work.sum
 .tofee
 *.tfstate
 *.tfstate.backup
+values.example.yaml

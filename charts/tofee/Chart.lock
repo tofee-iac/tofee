@@ -1,6 +1,0 @@
-dependencies:
-- name: nfs-server-provisioner
-  repository: https://kubernetes-sigs.github.io/nfs-ganesha-server-and-external-provisioner/
-  version: 1.8.0
-digest: sha256:9345bc8b96f90ed70861f9f08d1b1c506603ca012ac960c8e2864521e50af64f
-generated: "2026-12-18T15:58:29.360025337Z"

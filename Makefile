@@ -32,6 +32,8 @@ drift:
 .PHONY: drift
 
 helm:
+	@touch values.example.yaml
+
 	@helm upgrade \
 		--cleanup-on-fail \
 		--create-namespace \
@@ -42,6 +44,7 @@ helm:
 		--set image.pullPolicy=Always \
 		--set image.repository=${TMP_IMG} \
 		--set image.tag=${TMP_IMG_TAG} \
+		--values=values.example.yaml \
 		--wait \
 		tofee ./charts/tofee
 .PHONY: helm
@@ -52,9 +55,6 @@ helm-img:
 .PHONY: helm-img
 
 install:
-	@helm repo add nfs-server-provisioner \
-		https://kubernetes-sigs.github.io/nfs-ganesha-server-and-external-provisioner/
-
 	@helm dependency build charts/tofee
 .PHONY: install
 

@@ -149,24 +149,18 @@ jobs:
       - name: Install Helm
         uses: azure/setup-helm@v5
 
-      - name: Build locked chart dependencies
-        run: |
-          helm repo add nfs-server-provisioner \
-            https://kubernetes-sigs.github.io/nfs-ganesha-server-and-external-provisioner/
-          helm dependency build charts/tofee
-
       - name: Validate Helm chart
         run: |
           helm lint --strict charts/tofee
           helm template tofee charts/tofee > /dev/null
-          helm template tofee charts/tofee --set controller.enabled=true > /dev/null
-          helm template tofee charts/tofee \
-            --set storage.enabled=false \
-            --set tmpVolume.existingClaim=existing-data > /dev/null
-          helm template tofee charts/tofee \
-            --set controller.enabled=true \
-            --set storage.enabled=false \
-            --set tmpVolume.existingClaim=existing-data > /dev/null
+
+          for controller in false true; do
+            helm template tofee charts/tofee \
+              --set controller.enabled="$controller" \
+              --set tmpVolume.source.emptyDir=null \
+              --set tmpVolume.source.persistentVolumeClaim.claimName=existing-data \
+              > /dev/null
+          done
 
       - name: Package Helm chart
         run: |
