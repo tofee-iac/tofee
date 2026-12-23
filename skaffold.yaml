@@ -34,6 +34,9 @@ deploy:
           image.repository: "{{.IMAGE_REPO_tofee}}"
           image.tag: "{{.IMAGE_TAG_tofee}}"
         setValues:
+          envvars:
+            - name: TF_VAR_floci_endpoint
+              value: http://floci.floci.svc.cluster.local:4566
           image:
             pullPolicy: Never
           config:
@@ -45,6 +48,16 @@ deploy:
               hostPort: temporal.temporal.svc.cluster.local:7233 # Same as config.temporal-address
 
 portForward:
+  - resourceType: Service
+    resourceName: floci-ui
+    namespace: floci
+    port: 4500
+    localPort: 14500
+  - resourceType: Service
+    resourceName: floci
+    namespace: floci
+    port: 4566
+    localPort: 14566
   - resourceType: Service
     resourceName: temporal
     namespace: temporal
@@ -60,3 +73,8 @@ portForward:
     namespace: tofee
     port: 9000
     localPort: 19000
+  - resourceType: Service
+    resourceName: tofee-rustfs-svc
+    namespace: tofee
+    port: 9001
+    localPort: 19001

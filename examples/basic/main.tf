@@ -33,7 +33,7 @@ provider "aws" {
   s3_use_path_style = true
 
   endpoints {
-    s3 = "http://localhost:4566"
+    s3 = var.floci_endpoint
   }
 }
 
@@ -43,6 +43,12 @@ resource "aws_s3_bucket" "example" {
 
 output "bucket_name" {
   value = aws_s3_bucket.example.bucket_domain_name
+}
+
+variable "floci_endpoint" {
+  type        = string
+  description = "Floci S3 endpoint"
+  default     = "http://localhost:4566" # Default to the devcontainer instance
 }
 
 variable "name" {

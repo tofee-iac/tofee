@@ -105,6 +105,24 @@ minikube:
 		--version ^0.35.0 \
 		--wait \
 		temporal-worker-controller oci://docker.io/temporalio/temporal-worker-controller
+
+	@echo "Install Floci"
+	@rm -Rf /tmp/floci
+	@git clone --depth 1 https://github.com/floci-io/floci.git /tmp/floci
+
+	@helm upgrade \
+		--cleanup-on-fail \
+		--create-namespace \
+		--install \
+		--namespace floci \
+		--rollback-on-failure \
+		--wait \
+		floci /tmp/floci/charts/floci
+	@helm test floci --namespace floci
+
+	@echo "Installing Floci console"
+	@kubectl apply --namespace floci -f ./dev/floci-ui.yaml
+	@kubectl rollout status --namespace floci deployment/floci-ui --timeout=120s
 .PHONY: minikube
 
 minikube-destroy:
