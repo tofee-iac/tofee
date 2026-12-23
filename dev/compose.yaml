@@ -1,35 +1,113 @@
 services:
+  worker:
+    build:
+      context: ..
+    command:
+      - worker
+      - --tmp-dir=/tmp/tofee
+    restart: on-failure
+    env_file:
+      - example.env
+    environment:
+      TEMPORAL_ADDRESS: temporal:7233
+      EXTERNAL_STORAGE_S3_ENDPOINT: http://rustfs:9000
+      TF_VAR_floci_endpoint: http://floci:4566
+    depends_on:
+      temporal:
+        condition: service_healthy
+      rustfs-init:
+        condition: service_completed_successfully
+      floci:
+        condition: service_healthy
+    tmpfs:
+      - /tmp:exec,mode=1777
+
+  # Dependencies
+  temporal:
+    image: temporalio/temporal:latest
+    command:
+      - server
+      - start-dev
+      - --ip=0.0.0.0
+      - --db-filename=/home/temporal/temporal.db
+    ports:
+      - 17233:7233
+      - 18233:8233
+    volumes:
+      - temporal-data:/home/temporal
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "temporal",
+          "operator",
+          "cluster",
+          "health",
+          "--address",
+          "localhost:7233",
+        ]
+      interval: 2s
+      timeout: 5s
+      retries: 30
+      start_period: 5s
+
   rustfs:
-    post_start:
-      - environment:
-          BUCKET_NAME: ${EXTERNAL_STORAGE_S3_BUCKET}
-        command:
-          - /bin/sh
-          - -ec
-          - |
-            curl --fail --silent --show-error \
-              --retry 30 --retry-connrefused --retry-delay 1 \
-              --retry-max-time 60 --max-time 5 \
-              http://127.0.0.1:9000/health >/dev/null
-
-            rc alias set local http://127.0.0.1:9000 \
-              "$$RUSTFS_ACCESS_KEY" "$$RUSTFS_SECRET_KEY"
-
-            rc bucket create --ignore-existing "local/$$BUCKET_NAME"
     image: rustfs/rustfs:latest
     command: ["/data"]
     environment:
-      RUSTFS_ACCESS_KEY: ${EXTERNAL_STORAGE_S3_ACCESS_KEY_ID}
-      RUSTFS_SECRET_KEY: ${EXTERNAL_STORAGE_S3_SECRET_ACCESS_KEY}
+      RUSTFS_ACCESS_KEY: ${EXTERNAL_STORAGE_S3_ACCESS_KEY_ID:-tofee}
+      RUSTFS_SECRET_KEY: ${EXTERNAL_STORAGE_S3_SECRET_ACCESS_KEY:-tofeesecret}
       RUSTFS_ADDRESS: ":9000"
       RUSTFS_CONSOLE_ADDRESS: ":9001"
       RUSTFS_CONSOLE_ENABLE: "true"
     ports:
-      - "9000:9000"
-      - "9001:9001"
+      - 9000:9000
+      - 19001:9001
     volumes:
       - rustfs-data:/data
+    healthcheck:
+      test:
+        ["CMD", "curl", "--fail", "--silent", "http://localhost:9000/health"]
+      interval: 2s
+      timeout: 5s
+      retries: 30
+      start_period: 5s
+
+  rustfs-init:
+    image: rustfs/rustfs:latest
+    depends_on:
+      rustfs:
+        condition: service_healthy
+    environment:
+      HOME: /tmp
+      BUCKET_NAME: ${EXTERNAL_STORAGE_S3_BUCKET:-tofee}
+      RUSTFS_ACCESS_KEY: ${EXTERNAL_STORAGE_S3_ACCESS_KEY_ID:-tofee}
+      RUSTFS_SECRET_KEY: ${EXTERNAL_STORAGE_S3_SECRET_ACCESS_KEY:-tofeesecret}
+    entrypoint: ["/bin/sh", "-ec"]
+    command:
+      - |
+        rc alias set local http://rustfs:9000 \
+          "$$RUSTFS_ACCESS_KEY" "$$RUSTFS_SECRET_KEY"
+        rc bucket create --ignore-existing "local/$$BUCKET_NAME"
+
+  floci:
+    image: floci/floci:latest
+    environment:
+      FLOCI_STORAGE_MODE: persistent
+      FLOCI_SERVICES_UI_ENABLED: "false"
+    ports:
+      - 14566:4566
+    volumes:
+      - floci-data:/app/data
+    healthcheck:
+      test: ["CMD", "/usr/local/bin/healthcheck.sh"]
+      interval: 2s
+      timeout: 5s
+      retries: 30
+      start_period: 5s
 
 volumes:
+  temporal-data:
   rustfs-data:
     name: tofee-rustfs-data
+  floci-data:

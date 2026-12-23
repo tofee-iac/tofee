@@ -24,7 +24,7 @@ envvars:
   # - name: TEMPORAL_TLS
   #   value: "true"
 
-# -- Configure the data storage
+# Worker execution storage, separate from external payload storage
 tmpVolume:
   # -- Worker execution directory
   directory: /data
@@ -32,15 +32,15 @@ tmpVolume:
   source:
     emptyDir: {}
 
-# -- Number of replicas
+# -- Worker replicas; emptyDir requires exactly one
 replicaCount: 1
 
 image:
-  # -- Image repositiory
+  # -- Worker image repository; includes OpenTofu
   repository: ghcr.io/tofee-iac/tofee
   # -- Image pull policy
   pullPolicy: IfNotPresent
-  # -- Image tag - defaults to the chart's <code>Version</code> if not set
+  # -- Worker image tag; defaults to the chart appVersion, then Version
   tag: ""
 
 # -- Docker registry secret names
@@ -60,19 +60,19 @@ serviceAccount:
   # -- The name of the service account to use. If not set and create is true, a name is generated using the fullname template
   name: ""
 
-# -- Pod <a href="https://kubernetes.io/docs/concepts/overview/working-with-objects/annotations" target="_blank">annotations</a>
+# -- Additional Pod annotations
 podAnnotations: {}
-# -- Pod <a href="https://kubernetes.io/docs/concepts/overview/working-with-objects/labels" target="_blank">labels</a>
+# -- Additional Pod labels
 podLabels: {}
 
-# -- Pod's <a href="https://kubernetes.io/docs/tasks/configure-pod-container/security-context" target="_blank">security context</a>
+# -- Pod security context
 podSecurityContext:
   runAsNonRoot: true
   fsGroup: 1000
   seccompProfile:
     type: RuntimeDefault
 
-# -- Container's security context
+# -- Worker container security context
 securityContext:
   allowPrivilegeEscalation: false
   readOnlyRootFilesystem: true
@@ -108,7 +108,7 @@ readinessProbe:
     path: /readyz
     # -- Port to demonstrate app readiness
     port: health
-# -- Allow up to three minutes for worker initialization, including search attribute preparation
+# -- Allow up to three minutes for worker initialisation, including search attribute preparation
 startupProbe:
   httpGet:
     # -- Liveness endpoint used to confirm startup has completed
@@ -140,27 +140,34 @@ volumeMounts: []
 # -- Node selector
 nodeSelector: {}
 
-# -- Node toleration
+# -- Pod tolerations
 tolerations: []
 
 # -- Node affinity
 affinity: {}
 
-# -- Deploy with <a href="https://github.com/temporalio/temporal-worker-controller" target="_blank">Temporal Worker Controller</a>
+# Temporal Worker Controller configuration
 controller:
+  # -- Use Temporal Worker Controller resources instead of a Deployment; requires shared execution storage
   enabled: false
 
   connection:
+    # -- Temporal address used by the controller; configure the worker separately through config or envvars
     hostPort: temporal.temporal.svc.cluster.local:7233
-    # It's your responsiblity to create your connection secrets
+    # Create controller authentication Secrets separately.
     mutualTLSSecretRef:
+      # -- Existing controller mTLS Secret; mutually exclusive with apiKeySecretRef
       name: ""
     apiKeySecretRef:
+      # -- Existing controller API key Secret; mutually exclusive with mutualTLSSecretRef
       name: ""
+      # -- API key entry in the controller Secret
       key: api-key
 
   rollout:
+    # -- Controller rollout strategy
     strategy: Progressive
+    # -- Progressive rollout steps
     steps:
       - rampPercentage: 10
         pauseDuration: 5m
@@ -168,26 +175,37 @@ controller:
         pauseDuration: 10m
 
   sunset:
+    # -- Delay before the controller scales down an old worker version
     scaledownDelay: 1h
+    # -- Delay before the controller deletes an old worker version
     deleteDelay: 24h
 
   workerOptions:
+    # -- Temporal namespace used by the controller
     temporalNamespace: default
 
-# This is designed as a quickstart, not a prod-grade instance
+# Bundled RustFS is intended for evaluation. Other subchart values can also be overridden.
 rustfs:
+  # -- Deploy bundled RustFS and create the payload bucket
   enabled: true
+  # -- External payload bucket name; required when RustFS is enabled
   bucket: tofee
+  # -- RustFS replicas
   replicaCount: 1
   mode:
     distributed:
+      # -- Enable distributed RustFS; disable standalone mode when enabling this
       enabled: false
     standalone:
+      # -- Enable standalone RustFS
       enabled: true
   secret:
+    # -- Existing Secret with RUSTFS_ACCESS_KEY and RUSTFS_SECRET_KEY; overrides credential values below
     existingSecret: ""
     rustfs:
+      # -- RustFS access key for evaluation; ignored when existingSecret is set
       access_key: tofee
+      # -- RustFS secret key for evaluation; ignored when existingSecret is set
       secret_key: tofeesecret
   storageclass:
     # -- Empty uses the cluster's default StorageClass

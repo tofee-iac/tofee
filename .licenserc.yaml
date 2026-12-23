@@ -12,6 +12,7 @@ header:
     - "**/*.{json,md,toml,yml,yaml,txt,lock}"
     - "**/.gitkeep"
     - "dev/tofee"
+    - charts/*/README.tpl
   comment: on-failure
   language:
     Go:

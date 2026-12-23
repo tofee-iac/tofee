@@ -45,3 +45,11 @@ repos:
     rev: v0.2.4
     hooks:
       - id: scan
+  - repo: https://github.com/norwoodj/helm-docs
+    rev: v1.14.2
+    hooks:
+      - id: helm-docs-built
+        args:
+          - --chart-search-root=./charts/tofee
+          - --template-files=./README.tpl
+exclude: ^charts/tofee/README\.md$
