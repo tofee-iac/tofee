@@ -46,6 +46,7 @@ helm:
 		--set image.tag=${TMP_IMG_TAG} \
 		--values=values.example.yaml \
 		--wait \
+		--wait-for-jobs \
 		tofee ./charts/tofee
 .PHONY: helm
 
@@ -55,6 +56,9 @@ helm-img:
 .PHONY: helm-img
 
 install:
+	@helm repo add rusftfs \
+    	https://charts.rustfs.com
+
 	@helm dependency build charts/tofee
 .PHONY: install
 

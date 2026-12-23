@@ -132,6 +132,33 @@ template:
             value: {{ printf "0.0.0.0:%.0f" .Values.service.health.port | quote }}
           - name: METRICS_LISTEN_ADDRESS
             value: {{ printf "0.0.0.0:%.0f" .Values.service.metrics.port | quote }}
+          {{- if .Values.rustfs.enabled }}
+          {{- $rustfs := .Subcharts.rustfs }}
+          {{- $service := printf "%s-svc" (include "rustfs.fullname" $rustfs) }}
+          {{- if $rustfs.Values.mode.distributed.enabled }}
+          {{- $service = printf "%s-headless" (include "rustfs.fullname" $rustfs) }}
+          {{- end }}
+          - name: EXTERNAL_STORAGE
+            value: s3
+          - name: EXTERNAL_STORAGE_S3_BUCKET
+            value: {{ required "rustfs.bucket must not be empty when RustFS is enabled" .Values.rustfs.bucket | quote }}
+          - name: EXTERNAL_STORAGE_S3_REGION
+            value: {{ $rustfs.Values.config.rustfs.region | quote }}
+          - name: EXTERNAL_STORAGE_S3_ENDPOINT
+            value: {{ printf "http://%s:%v" $service $rustfs.Values.service.endpoint.port | quote }}
+          - name: EXTERNAL_STORAGE_S3_USE_PATH_STYLE
+            value: "true"
+          - name: AWS_ACCESS_KEY_ID
+            valueFrom:
+              secretKeyRef:
+                name: {{ include "rustfs.secretName" $rustfs }}
+                key: RUSTFS_ACCESS_KEY
+          - name: AWS_SECRET_ACCESS_KEY
+            valueFrom:
+              secretKeyRef:
+                name: {{ include "rustfs.secretName" $rustfs }}
+                key: RUSTFS_SECRET_KEY
+          {{- end }}
         {{- with .Values.envvars }}
           {{- toYaml . | nindent 10 }}
         {{- end }}

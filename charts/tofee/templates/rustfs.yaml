@@ -1,0 +1,65 @@
+{{- if .Values.rustfs.enabled }}
+{{- $rustfs := .Subcharts.rustfs }}
+{{- $service := printf "%s-svc" (include "rustfs.fullname" $rustfs) }}
+{{- if $rustfs.Values.mode.distributed.enabled }}
+{{- $service = printf "%s-headless" (include "rustfs.fullname" $rustfs) }}
+{{- end }}
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: {{ include "tofee.fullname" . | trunc 40 | trimSuffix "-" }}-bucket-{{ .Release.Revision }}
+  labels:
+    {{- include "tofee.labels" . | nindent 4 }}
+spec:
+  backoffLimit: 6
+  activeDeadlineSeconds: 180
+  template:
+    metadata:
+      labels:
+        {{- include "tofee.labels" . | nindent 8 }}
+    spec:
+      automountServiceAccountToken: false
+      restartPolicy: OnFailure
+      {{- with $rustfs.Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      containers:
+        - name: create-bucket
+          image: "{{ $rustfs.Values.image.rustfs.repository }}:{{ $rustfs.Values.image.rustfs.tag | default $rustfs.Chart.AppVersion }}"
+          imagePullPolicy: {{ $rustfs.Values.image.rustfs.pullPolicy }}
+          command:
+            - /bin/sh
+            - -ec
+            - |
+              curl --fail --silent --show-error \
+                --retry 30 --retry-connrefused --retry-delay 1 \
+                --retry-max-time 120 --max-time 5 \
+                "$S3_ENDPOINT/health" >/dev/null
+
+              rc alias set local "$S3_ENDPOINT" \
+                "$RUSTFS_ACCESS_KEY" "$RUSTFS_SECRET_KEY" \
+                --region "$S3_REGION" \
+                --bucket-lookup path
+
+              rc bucket create --ignore-existing "local/$BUCKET_NAME"
+          env:
+            - name: HOME
+              value: /tmp
+            - name: BUCKET_NAME
+              value: {{ required "rustfs.bucket must not be empty when RustFS is enabled" .Values.rustfs.bucket | quote }}
+            - name: S3_ENDPOINT
+              value: {{ printf "http://%s:%v" $service $rustfs.Values.service.endpoint.port | quote }}
+            - name: S3_REGION
+              value: {{ $rustfs.Values.config.rustfs.region | quote }}
+            - name: RUSTFS_ACCESS_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "rustfs.secretName" $rustfs }}
+                  key: RUSTFS_ACCESS_KEY
+            - name: RUSTFS_SECRET_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "rustfs.secretName" $rustfs }}
+                  key: RUSTFS_SECRET_KEY
+{{- end }}

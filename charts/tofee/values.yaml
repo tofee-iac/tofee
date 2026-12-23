@@ -173,3 +173,22 @@ controller:
 
   workerOptions:
     temporalNamespace: default
+
+# This is designed as a quickstart, not a prod-grade instance
+rustfs:
+  enabled: true
+  bucket: tofee
+  replicaCount: 1
+  mode:
+    distributed:
+      enabled: false
+    standalone:
+      enabled: true
+  secret:
+    existingSecret: ""
+    rustfs:
+      access_key: tofee
+      secret_key: tofeesecret
+  storageclass:
+    # -- Empty uses the cluster's default StorageClass
+    name: ""
