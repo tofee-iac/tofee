@@ -39,7 +39,7 @@ func OperationFailureEvents(err error) (tofu.UIEvents, error) {
 		}
 
 		switch appErr.Type() {
-		case TypeInitFailed, TypePlanFailed, TypeApplyFailed,
+		case TypeInitFailed, TypePlanFailed, TypeApplyFailed, TypePlanVersionMismatch,
 			TypeImportFailed, TypeStateRemoveFailed, TypeStateMoveFailed,
 			TypeStatePushFailed, TypeStateReplaceProviderFailed, TypeUntaintFailed:
 			if !appErr.HasDetails() {
@@ -66,7 +66,7 @@ func OperationUIError(err error) *tofu.UIError {
 		}
 
 		switch appErr.Type() {
-		case TypeInitFailed, TypePlanFailed, TypeApplyFailed,
+		case TypeInitFailed, TypePlanFailed, TypeApplyFailed, TypePlanVersionMismatch,
 			TypeImportFailed, TypeStateRemoveFailed, TypeStateMoveFailed,
 			TypeStatePushFailed, TypeStateReplaceProviderFailed, TypeUntaintFailed:
 			return &tofu.UIError{
@@ -121,6 +121,9 @@ func NewOperationFailureError(
 	}
 	if message == "" {
 		message = cause.Error()
+	}
+	if errors.Is(cause, tofu.ErrPlanVersionMismatch) {
+		errorType = TypePlanVersionMismatch
 	}
 
 	return temporalSDK.NewApplicationErrorWithOptions(

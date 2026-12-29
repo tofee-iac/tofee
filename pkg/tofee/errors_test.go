@@ -41,7 +41,7 @@ func failureDiagnostic(t *testing.T, summary, detail string) tofu.UIEvent {
 func TestOperationFailureRoundTrip(t *testing.T) {
 	t.Parallel()
 	for _, errorType := range []string{
-		TypeInitFailed, TypePlanFailed, TypeApplyFailed, TypeImportFailed,
+		TypeInitFailed, TypePlanFailed, TypeApplyFailed, TypePlanVersionMismatch, TypeImportFailed,
 		TypeStateRemoveFailed, TypeStateMoveFailed, TypeStatePushFailed, TypeStateReplaceProviderFailed, TypeUntaintFailed,
 	} {
 		t.Run(errorType, func(t *testing.T) {
@@ -175,6 +175,40 @@ func TestOperationUIError(t *testing.T) {
 			t.Parallel()
 			got := OperationUIError(fmt.Errorf("outer wrapper: %w", tt.err))
 			assert.Equal(t, &tofu.UIError{Code: tt.code, Message: tt.message}, got)
+		})
+	}
+}
+
+func TestVersionMismatchFailureRoundTrip(t *testing.T) {
+	t.Parallel()
+	for _, tt := range []struct {
+		name             string
+		cause            error
+		wantType         string
+		wantNonRetryable bool
+	}{
+		{
+			name: "version mismatch", cause: fmt.Errorf("command: %w", tofu.ErrPlanVersionMismatch),
+			wantType: TypePlanVersionMismatch, wantNonRetryable: true,
+		},
+		{name: "ordinary apply failure", cause: errors.New("provider unavailable"), wantType: TypeApplyFailed},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			events := tofu.UIEvents{failureDiagnostic(t, "Plan could not be read", "Original diagnostic detail")}
+			original := NewOperationFailureError(tofu.OperationApply, TypeApplyFailed, events, "stderr", tt.cause)
+			assert.ErrorIs(t, original, tt.cause)
+			converter := temporal.GetDefaultFailureConverter()
+			decoded := converter.FailureToError(converter.ErrorToFailure(original))
+			wrapped := fmt.Errorf("update: %w", decoded)
+			var appErr *temporal.ApplicationError
+			require.ErrorAs(t, wrapped, &appErr)
+			assert.Equal(t, tt.wantType, appErr.Type())
+			assert.Equal(t, tt.wantNonRetryable, appErr.NonRetryable())
+			got, err := OperationFailureEvents(wrapped)
+			require.NoError(t, err)
+			assert.Equal(t, events, got)
+			assert.Equal(t, &tofu.UIError{Code: tt.wantType, Message: appErr.Message()}, OperationUIError(wrapped))
 		})
 	}
 }

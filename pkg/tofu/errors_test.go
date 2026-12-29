@@ -119,6 +119,7 @@ func TestIsNotRetryable(t *testing.T) {
 	}{
 		{"untaint", ErrInvalidUntaintCommand, true},
 		{"stale", ErrStalePlan, true},
+		{"plan version", ErrPlanVersionMismatch, true},
 		{"import", ErrInvalidImportCommand, true},
 		{"address", ErrInvalidStateAddress, true},
 		{"push", ErrInvalidStatePush, true},

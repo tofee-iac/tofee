@@ -387,6 +387,18 @@ func Version(ctx context.Context) (string, error) {
 }
 
 func classifyApplyFailure(events UIEvents, cause error) error {
+	if cause == nil {
+		return nil
+	}
+
+	for _, diagnostic := range events.ErrorDiagnostics() {
+		if diagnostic.Summary == "Failed to read plan from plan file" &&
+			strings.Contains(diagnostic.Detail, "plan file was created by ") &&
+			strings.Contains(diagnostic.Detail, "plan files cannot be transferred between different") {
+			return fmt.Errorf("%w: %w", ErrPlanVersionMismatch, cause)
+		}
+	}
+
 	return classifyDiagnosticFailure(
 		events,
 		cause,

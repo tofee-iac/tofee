@@ -56,6 +56,7 @@ func TestGetPlanActivity(t *testing.T) {
 				value.On("Get", mock.Anything).Run(func(args mock.Arguments) {
 					result := args.Get(0).(*GetPlanResult)
 					result.IsReady = tt.ready
+					result.Replace = []string{"terraform_data.replaced"}
 					if !tt.empty {
 						result.Plan = []byte("saved plan")
 					}
@@ -80,6 +81,7 @@ func TestGetPlanActivity(t *testing.T) {
 				var plan GetPlanResult
 				require.NoError(t, result.Get(&plan))
 				assert.Equal(t, []byte("saved plan"), plan.Plan)
+				assert.Equal(t, []string{"terraform_data.replaced"}, plan.Replace)
 			}
 		})
 	}

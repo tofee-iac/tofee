@@ -700,22 +700,22 @@ func stackWorkflowApplyUpdateHandler(ctx workflow.Context, state *stackState, in
 		applyInput.VariableEnvironment = savedPlan.VariableEnvironment
 	}
 
-	var events tofu.UIEvents
-	if err := workflow.ExecuteActivity(ctx, a.Apply, applyInput).Get(ctx, &events); err != nil {
+	events, savedPlan, err := executeStackWorkflowApply(ctx, state, input, savedPlan, &applyInput)
+	if err != nil {
 		logger.Error("Error executing apply activity", "error", err)
 		return nil, err
 	}
 
 	logger.Info("Apply completed; recording configuration snapshot", "planId", input.PlanID, "eventCount", len(events))
-	state.Snapshot = snapshot // Store the snapshot for drift detection
 	if savedPlan != nil {
+		snapshot = savedPlan.Snapshot
 		state.Variables = savedPlan.Variables
 		state.VariableEnvironment = savedPlan.VariableEnvironment
 	}
 
+	state.Snapshot = snapshot // Store the snapshot for drift detection
 	applySucceeded = true
 	state.ContinueAsNewRequested = true
-
 	return &ApplyResult{
 		Events:      events,
 		RefreshOnly: savedPlan != nil && savedPlan.RefreshOnly,
@@ -922,6 +922,114 @@ func invalidateStackWorkflowPlans(ctx workflow.Context, state *stackState) error
 	}
 
 	return nil
+}
+
+func executeStackWorkflowApply(
+	ctx workflow.Context,
+	state *stackState,
+	input *ApplyInput,
+	savedPlan *activities.GetPlanResult,
+	applyInput *activities.ApplyInput,
+) (tofu.UIEvents, *activities.GetPlanResult, error) {
+	var events tofu.UIEvents
+	err := workflow.ExecuteActivity(ctx, a.Apply, applyInput).Get(ctx, &events)
+	applicationErr, ok := errors.AsType[*temporal.ApplicationError](err)
+	if !ok || applicationErr.Type() != tofee.TypePlanVersionMismatch ||
+		savedPlan == nil || state.StateChangedDuringApply {
+		return events, savedPlan, err
+	}
+
+	replacement, err := replanStackWorkflowApply(ctx, state, input, savedPlan)
+	if err != nil {
+		return nil, savedPlan, err
+	}
+
+	applyInput.Plan = replacement.Plan
+	applyInput.Variables = replacement.Variables
+	applyInput.VariableEnvironment = replacement.VariableEnvironment
+
+	events = nil
+	err = workflow.ExecuteActivity(ctx, a.Apply, applyInput).Get(ctx, &events)
+	return events, replacement, err
+}
+
+func replanStackWorkflowApply(
+	ctx workflow.Context,
+	state *stackState,
+	input *ApplyInput,
+	savedPlan *activities.GetPlanResult,
+) (*activities.GetPlanResult, error) {
+	logger := workflow.GetLogger(ctx)
+	logger.Warn(
+		"Saved plan uses another OpenTofu version; creating replacement",
+		"planId", input.PlanID,
+	)
+
+	child, err := startPlanWorkflow(ctx, &PlanState{
+		WorkflowID:             savedPlan.WorkflowID,
+		RevisionID:             savedPlan.RevisionID,
+		Snapshot:               savedPlan.Snapshot,
+		Destroy:                savedPlan.Destroy,
+		RefreshOnly:            savedPlan.RefreshOnly,
+		Replace:                savedPlan.Replace,
+		Variables:              savedPlan.Variables,
+		VariableEnvironment:    savedPlan.VariableEnvironment,
+		UseRecordedEnvironment: true,
+		OperationID:            workflow.GetCurrentUpdateInfo(ctx).ID,
+		CommonTimeout:          input.CommonTimeout,
+		RetryPolicy:            input.RetryPolicy(),
+	})
+	if err != nil {
+		return nil, err
+	}
+
+	var execution workflow.Execution
+	if err := child.GetChildWorkflowExecution().Get(ctx, &execution); err != nil {
+		return nil, fmt.Errorf("start replacement plan: %w", err)
+	}
+
+	state.PlanWorkflowIDs = append(state.PlanWorkflowIDs, execution.ID)
+
+	ready, err := waitForStackWorkflowPlan(ctx, state, execution.ID, child)
+	if err != nil {
+		return nil, err
+	}
+
+	if !ready.HasChanges {
+		return nil, temporal.NewNonRetryableApplicationError(
+			"Replacement plan has no changes. Nothing was applied; review the workspace before proceeding.",
+			tofee.TypeApplyFailed,
+			nil,
+		)
+	}
+
+	equivalent, err := tofu.PlansEquivalent(savedPlan.Details, ready.Details)
+	if err != nil || !equivalent {
+		logger.Warn(
+			"Replacement plan requires fresh approval",
+			"originalPlanId", input.PlanID,
+			"replacementPlanId", execution.ID,
+			"comparisonError", err,
+		)
+
+		return nil, temporal.NewNonRetryableApplicationError(
+			fmt.Sprintf(
+				"Replacement plan could not be confirmed equivalent. Nothing was applied. Review plan %s before applying it.",
+				execution.ID,
+			),
+			tofee.TypeApplyFailed,
+			err,
+			tofee.OperationFailureDetails{Events: ready.Events},
+		)
+	}
+
+	logger.Info(
+		"Replacement plan matches approved changes",
+		"originalPlanId", input.PlanID,
+		"replacementPlanId", execution.ID,
+	)
+
+	return getStackWorkflowApplyPlan(ctx, state, execution.ID, input.Destroy)
 }
 
 func stackWorkflowApplyUpdateValidator(ctx workflow.Context, state *stackState, input *ApplyInput) error {

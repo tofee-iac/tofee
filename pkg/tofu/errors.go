@@ -32,6 +32,7 @@ var (
 	ErrInvalidLockID          = errors.New("state lock ID does not match the current lock")
 	ErrInvalidStateAddress    = errors.New("invalid state address")
 	ErrInvalidStatePush       = errors.New("invalid state push")
+	ErrPlanVersionMismatch    = errors.New("saved plan was created by a different engine version")
 	ErrStalePlan              = errors.New("saved plan is stale or belongs to a different state")
 )
 
@@ -70,6 +71,7 @@ func IsNotRetryable(cause error) bool {
 		errors.Is(cause, ErrInvalidStateAddress) ||
 		errors.Is(cause, ErrInvalidStatePush) ||
 		errors.Is(cause, ErrInvalidProviderAddress) ||
+		errors.Is(cause, ErrPlanVersionMismatch) ||
 		errors.Is(cause, ErrInvalidConfiguration)
 }
 

@@ -35,7 +35,6 @@ type PlanState struct {
 
 	UseRecordedEnvironment bool                  `json:"useRecordedEnvironment,omitempty"`
 	OperationID            string                `json:"operationId"`
-	Replace                []string              `json:"replace,omitempty"`
 	RetryPolicy            *temporal.RetryPolicy `json:"retryPolicy,omitempty"`
 }
 

@@ -48,6 +48,7 @@ type GetPlanResult struct {
 	Plan                []byte              `json:"plan,omitempty"`
 	PlanFile            string              `json:"planFile,omitempty"`
 	RefreshOnly         bool                `json:"refreshOnly,omitempty"`
+	Replace             []string            `json:"replace,omitempty"`
 	RevisionID          *uuid.UUID          `json:"revisionId"`
 	Snapshot            []byte              `json:"snapshot,omitempty"`
 	Variables           tofu.VariableInputs `json:"variables,omitempty"`

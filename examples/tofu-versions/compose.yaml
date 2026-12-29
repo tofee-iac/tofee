@@ -1,0 +1,32 @@
+services:
+  worker-v1: &worker
+    build:
+      context: ../../
+      args:
+        TOFU_VERSION: 1.13.13-minimal
+    environment:
+      EXTERNAL_STORAGE: s3
+      EXTERNAL_STORAGE_S3_BUCKET: tofee
+      EXTERNAL_STORAGE_S3_ACCESS_KEY_ID: tofee
+      EXTERNAL_STORAGE_S3_SECRET_ACCESS_KEY: tofeesecret
+      EXTERNAL_STORAGE_S3_ENDPOINT: http://rustfs:9000
+      EXTERNAL_STORAGE_S3_REGION: us-east-1
+      EXTERNAL_STORAGE_S3_USE_PATH_STYLE: true
+      TEMPORAL_ADDRESS: temporal:7233
+      TF_VAR_floci_endpoint: http://floci:4566
+    command:
+      - worker
+    tmpfs:
+      - /tmp:exec,mode=1777
+
+  worker-v2:
+    <<: *worker
+    build:
+      context: ../../
+      args:
+        TOFU_VERSION: 1.13.14-minimal
+
+networks:
+  default:
+    external: true
+    name: tofee-dev
