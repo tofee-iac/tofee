@@ -2,4 +2,5 @@
 
 set -euo pipefail
 
-go run ${TOFEE_ROOT} $@
+script_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
+go run "${TOFEE_ROOT:-${script_dir}/..}" "$@"
