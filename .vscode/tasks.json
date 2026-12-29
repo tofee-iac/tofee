@@ -2,34 +2,7 @@
   "version": "2.0.0",
   "tasks": [
     {
-      "label": "Run Temporal server",
-      "type": "shell",
-      "command": "temporal server start-dev",
-      "group": "none",
-      "presentation": {
-        "reveal": "always",
-        "panel": "new"
-      },
-      "runOptions": {
-        "runOn": "folderOpen"
-      }
-    },
-    {
-      "label": "Run Floci",
-      "type": "shell",
-      "command": "floci status -q || floci start && curl -fsS -o /dev/null localhost:4566/_floci/ui || { code=$?; echo \"Floci failed with exit code $code\"; exec bash; }",
-      "group": "none",
-      "presentation": {
-        "reveal": "always",
-        "panel": "new",
-        "close": true
-      },
-      "runOptions": {
-        "runOn": "folderOpen"
-      }
-    },
-    {
-      "label": "Run RustFS",
+      "label": "Run dependencies",
       "type": "process",
       "command": "docker",
       "args": [
@@ -37,7 +10,11 @@
         "-f",
         "${workspaceFolder}/dev/compose.yaml",
         "up",
-        "--abort-on-container-failure"
+        "--abort-on-container-failure",
+        "--always-recreate-deps",
+        "--force-recreate",
+        "--remove-orphans",
+        "--renew-anon-volumes"
       ],
       "problemMatcher": [],
       "presentation": {
