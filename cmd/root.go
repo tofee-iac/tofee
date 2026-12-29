@@ -37,8 +37,8 @@ import (
 	"github.com/tofee-iac/tofee/pkg/tofu"
 	"github.com/tofee-iac/tofee/pkg/workflows"
 	temporal "github.com/zigflow/helpers"
+	"github.com/zigflow/helpers/externalstorage"
 	"github.com/zigflow/zigflow/pkg/codec"
-	"github.com/zigflow/zigflow/pkg/externalstorage"
 	"gopkg.in/natefinch/lumberjack.v2"
 )
 
@@ -65,15 +65,23 @@ type rootOpts struct {
 
 	ExternalStorage                     string
 	ExternalStoragePayloadSizeThreshold int
-	ExternalStorageS3Bucket             string
-	ExternalStorageS3Region             string
-	ExternalStorageS3DriverName         string
-	ExternalStorageS3MaxPayloadSize     int
-	ExternalStorageS3Endpoint           string
-	ExternalStorageS3AccessKeyID        string
-	ExternalStorageS3SecretAccessKey    string
-	ExternalStorageS3SessionToken       string
-	ExternalStorageS3UsePathStyle       bool
+
+	ExternalStorageS3Bucket          string
+	ExternalStorageS3Region          string
+	ExternalStorageS3DriverName      string
+	ExternalStorageS3MaxPayloadSize  int
+	ExternalStorageS3Endpoint        string
+	ExternalStorageS3AccessKeyID     string
+	ExternalStorageS3SecretAccessKey string
+	ExternalStorageS3SessionToken    string
+	ExternalStorageS3UsePathStyle    bool
+
+	ExternalStorageGCSBucket           string
+	ExternalStorageGCSDriverName       string
+	ExternalStorageGCSMaxPayloadSize   int
+	ExternalStorageGCSEndpoint         string
+	ExternalStorageGCSCredentialsFile  string
+	ExternalStorageGCSNoAuthentication bool
 
 	temporalOpts *temporal.TemporalOpts
 }
@@ -544,10 +552,11 @@ func registerExternalStorageFlags(cmd *cobra.Command, opts *rootOpts) {
 		viper.GetInt("external_storage_payload_size_threshold"), "Configure size threshold to send to external storage. Defaults to 256KB",
 	)
 
-	registerAWSExternalStorageFlags(cmd, opts)
+	registerS3ExternalStorageFlags(cmd, opts)
+	registerGCSExternalStorageFlags(cmd, opts)
 }
 
-func registerAWSExternalStorageFlags(cmd *cobra.Command, opts *rootOpts) {
+func registerS3ExternalStorageFlags(cmd *cobra.Command, opts *rootOpts) {
 	cmd.PersistentFlags().StringVar(
 		&opts.ExternalStorageS3Bucket, tmprl.KeyExternalStorageS3Bucket,
 		viper.GetString("external_storage_s3_bucket"), "Name of the bucket if using external storage with S3",
@@ -602,6 +611,38 @@ func registerAWSExternalStorageFlags(cmd *cobra.Command, opts *rootOpts) {
 		viper.GetString(sessionToken), "Session token if using external storage with S3",
 	)
 	gh.HideCommandOutput(cmd, tmprl.KeyExternalStorageS3SessionToken)
+}
+
+func registerGCSExternalStorageFlags(cmd *cobra.Command, opts *rootOpts) {
+	cmd.PersistentFlags().StringVar(
+		&opts.ExternalStorageGCSBucket, tmprl.KeyExternalStorageGCSBucket,
+		viper.GetString("external_storage_gcs_bucket"), "Name of the bucket if using external storage with GCS",
+	)
+
+	cmd.PersistentFlags().StringVar(
+		&opts.ExternalStorageGCSDriverName, tmprl.KeyExternalStorageGCSDriverName,
+		viper.GetString("external_storage_gcs_driver_name"), "Driver name if using external storage with GCS",
+	)
+
+	cmd.PersistentFlags().IntVar(
+		&opts.ExternalStorageGCSMaxPayloadSize, tmprl.KeyExternalStorageGCSMaxPayloadSize,
+		viper.GetInt("external_storage_gcs_max_payload_size"), "Maximum payload size if using external storage with GCS",
+	)
+
+	cmd.PersistentFlags().StringVar(
+		&opts.ExternalStorageGCSEndpoint, tmprl.KeyExternalStorageGCSEndpoint,
+		viper.GetString("external_storage_gcs_endpoint"), "Endpoint if using external storage with GCS",
+	)
+
+	cmd.PersistentFlags().StringVar(
+		&opts.ExternalStorageGCSCredentialsFile, tmprl.KeyExternalStorageGCSCredentialsFile,
+		viper.GetString("external_storage_gcs_credentials_file"), "Credentials file if using external storage with GCS",
+	)
+
+	cmd.PersistentFlags().BoolVar(
+		&opts.ExternalStorageGCSNoAuthentication, tmprl.KeyExternalStorageGCSNoAuthentication,
+		viper.GetBool("external_storage_gcs_no_authentication"), "Disable authentication if using external storage with GCS",
+	)
 }
 
 func Execute() {

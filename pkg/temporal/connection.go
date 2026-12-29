@@ -24,8 +24,8 @@ import (
 	"github.com/spf13/cobra"
 	"github.com/tofee-iac/tofee/pkg/tofee"
 	temporal "github.com/zigflow/helpers"
+	"github.com/zigflow/helpers/externalstorage"
 	"github.com/zigflow/zigflow/pkg/codec"
-	"github.com/zigflow/zigflow/pkg/externalstorage"
 	"go.temporal.io/sdk/client"
 )
 
@@ -38,15 +38,23 @@ const (
 
 	KeyExternalStorage                     = "external-storage"
 	KeyExternalStoragePayloadSizeThreshold = "external-storage-payload-size-threshold"
-	KeyExternalStorageS3Bucket             = "external-storage-s3-bucket"
-	KeyExternalStorageS3Region             = "external-storage-s3-region"
-	KeyExternalStorageS3DriverName         = "external-storage-s3-driver-name"
-	KeyExternalStorageS3MaxPayloadSize     = "external-storage-s3-max-payload-size"
-	KeyExternalStorageS3Endpoint           = "external-storage-s3-endpoint"
-	KeyExternalStorageS3UsePathStyle       = "external-storage-s3-use-path-style"
-	KeyExternalStorageS3AccessKeyID        = "external-storage-s3-access-key-id"
-	KeyExternalStorageS3SecretAccessKey    = "external-storage-s3-secret-access-key"
-	KeyExternalStorageS3SessionToken       = "external-storage-s3-session-token"
+
+	KeyExternalStorageS3Bucket          = "external-storage-s3-bucket"
+	KeyExternalStorageS3Region          = "external-storage-s3-region"
+	KeyExternalStorageS3DriverName      = "external-storage-s3-driver-name"
+	KeyExternalStorageS3MaxPayloadSize  = "external-storage-s3-max-payload-size"
+	KeyExternalStorageS3Endpoint        = "external-storage-s3-endpoint"
+	KeyExternalStorageS3UsePathStyle    = "external-storage-s3-use-path-style"
+	KeyExternalStorageS3AccessKeyID     = "external-storage-s3-access-key-id"
+	KeyExternalStorageS3SecretAccessKey = "external-storage-s3-secret-access-key"
+	KeyExternalStorageS3SessionToken    = "external-storage-s3-session-token"
+
+	KeyExternalStorageGCSBucket           = "external-storage-gcs-bucket"
+	KeyExternalStorageGCSDriverName       = "external-storage-gcs-driver-name"
+	KeyExternalStorageGCSMaxPayloadSize   = "external-storage-gcs-max-payload-size"
+	KeyExternalStorageGCSEndpoint         = "external-storage-gcs-endpoint"
+	KeyExternalStorageGCSCredentialsFile  = "external-storage-gcs-credentials-file"
+	KeyExternalStorageGCSNoAuthentication = "external-storage-gcs-no-authentication"
 )
 
 func parseDataConverter(cmd *cobra.Command) ([]temporal.Option, error) {
@@ -98,7 +106,7 @@ func parseExternalStorage(cmd *cobra.Command) (temporal.Option, error) {
 	}
 	if rawStorageType == string(externalstorage.StorageTypeNone) {
 		return nil, gh.FatalError{
-			Msg: "External storage is required; configure --external-storage=s3 and its S3 settings.",
+			Msg: "External storage is required; configure --external-storage and the settings.",
 		}
 	}
 
@@ -119,6 +127,8 @@ func parseExternalStorage(cmd *cobra.Command) (temporal.Option, error) {
 	switch storageType {
 	case externalstorage.StorageTypeS3:
 		config, err = parseS3Config(cmd)
+	case externalstorage.StorageTypeGCS:
+		config, err = parseGCSConfig(cmd)
 	default:
 		return nil, fmt.Errorf("invalid storage type provided")
 	}
@@ -134,6 +144,49 @@ func parseExternalStorage(cmd *cobra.Command) (temporal.Option, error) {
 	}
 
 	return temporal.WithExternalStorageFactory(*externalStorage), nil
+}
+
+func parseGCSConfig(cmd *cobra.Command) (*externalstorage.Config, error) {
+	bucket, err := cmd.Flags().GetString(KeyExternalStorageGCSBucket)
+	if err != nil {
+		return nil, err
+	}
+
+	driverName, err := cmd.Flags().GetString(KeyExternalStorageGCSDriverName)
+	if err != nil {
+		return nil, err
+	}
+
+	maxPayloadSize, err := cmd.Flags().GetInt(KeyExternalStorageGCSMaxPayloadSize)
+	if err != nil {
+		return nil, err
+	}
+
+	endpoint, err := cmd.Flags().GetString(KeyExternalStorageGCSEndpoint)
+	if err != nil {
+		return nil, err
+	}
+
+	credentialsFile, err := cmd.Flags().GetString(KeyExternalStorageGCSCredentialsFile)
+	if err != nil {
+		return nil, err
+	}
+
+	noAuthentication, err := cmd.Flags().GetBool(KeyExternalStorageGCSNoAuthentication)
+	if err != nil {
+		return nil, err
+	}
+
+	return &externalstorage.Config{
+		GCSConfig: &temporal.GCSConfig{
+			Bucket:           bucket,
+			DriverName:       driverName,
+			MaxPayloadSize:   maxPayloadSize,
+			Endpoint:         endpoint,
+			CredentialsFile:  credentialsFile,
+			NoAuthentication: noAuthentication,
+		},
+	}, nil
 }
 
 func parseS3Config(cmd *cobra.Command) (*externalstorage.Config, error) {
@@ -175,7 +228,7 @@ func parseS3Config(cmd *cobra.Command) (*externalstorage.Config, error) {
 	}
 
 	return &externalstorage.Config{
-		S3Confg: &temporal.S3Config{
+		S3Config: &temporal.S3Config{
 			Bucket:          s3Bucket,
 			Region:          s3Region,
 			DriverName:      s3DriverName,

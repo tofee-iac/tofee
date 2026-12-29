@@ -23,6 +23,7 @@ import (
 	"testing"
 
 	"github.com/spf13/cobra"
+	"github.com/spf13/viper"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"github.com/tofee-iac/tofee/pkg/tofu"
@@ -112,6 +113,43 @@ func TestPrepareFilePath(t *testing.T) {
 			} else {
 				assert.Equal(t, source, opts.FilePath)
 			}
+		})
+	}
+}
+
+func TestGCSExternalStorageFlags(t *testing.T) {
+	for _, tt := range []struct {
+		name       string
+		args       []string
+		wantBucket string
+	}{
+		{name: "environment", wantBucket: "env-bucket"},
+		{name: "flag overrides environment", args: []string{"--external-storage-gcs-bucket=flag-bucket"}, wantBucket: "flag-bucket"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			viper.Reset()
+			t.Cleanup(viper.Reset)
+			viper.AutomaticEnv()
+			for key, value := range map[string]string{
+				"EXTERNAL_STORAGE_GCS_BUCKET":            "env-bucket",
+				"EXTERNAL_STORAGE_GCS_DRIVER_NAME":       "test.gcs",
+				"EXTERNAL_STORAGE_GCS_MAX_PAYLOAD_SIZE":  "1048576",
+				"EXTERNAL_STORAGE_GCS_ENDPOINT":          "http://localhost:4443",
+				"EXTERNAL_STORAGE_GCS_CREDENTIALS_FILE":  "credentials.json",
+				"EXTERNAL_STORAGE_GCS_NO_AUTHENTICATION": "true",
+			} {
+				t.Setenv(key, value)
+			}
+			var opts rootOpts
+			command := &cobra.Command{}
+			registerGCSExternalStorageFlags(command, &opts)
+			require.NoError(t, command.ParseFlags(tt.args))
+			assert.Equal(t, tt.wantBucket, opts.ExternalStorageGCSBucket)
+			assert.Equal(t, "test.gcs", opts.ExternalStorageGCSDriverName)
+			assert.Equal(t, 1048576, opts.ExternalStorageGCSMaxPayloadSize)
+			assert.Equal(t, "http://localhost:4443", opts.ExternalStorageGCSEndpoint)
+			assert.Equal(t, "credentials.json", opts.ExternalStorageGCSCredentialsFile)
+			assert.True(t, opts.ExternalStorageGCSNoAuthentication)
 		})
 	}
 }

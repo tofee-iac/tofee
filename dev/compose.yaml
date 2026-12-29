@@ -18,6 +18,45 @@ services:
       retries: 30
       start_period: 5s
 
+  gcs:
+    image: fsouza/fake-gcs-server
+    command:
+      - -scheme=http
+      - -backend=filesystem
+      - -filesystem-root=/storage
+    ports:
+      - "4443:4443"
+    volumes:
+      - gcs-data:/storage
+    post_start:
+      - environment:
+          BUCKET_NAME: ${EXTERNAL_STORAGE_GCS_BUCKET:-tofee}
+        command:
+          - /bin/sh
+          - -ec
+          - |
+            endpoint=http://localhost:4443/storage/v1/b
+            attempt=0
+
+            until wget -q -T 5 -O /dev/null "$$endpoint"; do
+              attempt=$$((attempt + 1))
+              if [ "$$attempt" -ge 30 ]; then
+                echo "GCS emulator did not become ready" >&2
+                exit 1
+              fi
+              sleep 1
+            done
+
+            if wget -q -T 5 -O /dev/null "$$endpoint/$$BUCKET_NAME"; then
+              echo "Bucket '$$BUCKET_NAME' already exists"
+              exit 0
+            fi
+
+            wget -T 5 -O - \
+              --header='Content-Type: application/json' \
+              --post-data="{\"name\":\"$$BUCKET_NAME\"}" \
+              "$$endpoint?project=tofee"
+
   rustfs:
     image: rustfs/rustfs
     command:
@@ -92,6 +131,7 @@ services:
 
 volumes:
   floci-data:
+  gcs-data:
   rustfs-data:
   temporal-data:
 
