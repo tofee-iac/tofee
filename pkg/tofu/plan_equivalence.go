@@ -26,29 +26,35 @@ import (
 
 func PlansEquivalent(original, replacement json.RawMessage) (bool, error) {
 	var documents [2]map[string]any
-
 	for index, raw := range []json.RawMessage{original, replacement} {
-		if !json.Valid(raw) {
-			return false, fmt.Errorf("plan %d has invalid comparison data", index)
+		var err error
+		documents[index], err = decodePlanForComparison(raw, index)
+		if err != nil {
+			return false, err
 		}
+	}
+	return reflect.DeepEqual(documents[0], documents[1]), nil
+}
 
-		decoder := json.NewDecoder(bytes.NewReader(raw))
-		decoder.UseNumber()
-
-		if err := decoder.Decode(&documents[index]); err != nil {
-			return false, fmt.Errorf("decode plan %d for comparison: %w", index, err)
-		}
-
-		document := documents[index]
-		version, validVersion := document["format_version"].(string)
-		_, validValues := document["planned_values"].(map[string]any)
-		if !validVersion || !strings.HasPrefix(version, "1.") || !validValues {
-			return false, fmt.Errorf("plan %d has incomplete comparison data", index)
-		}
-
-		delete(document, "terraform_version")
-		delete(document, "timestamp")
+func decodePlanForComparison(raw json.RawMessage, index int) (map[string]any, error) {
+	if !json.Valid(raw) {
+		return nil, fmt.Errorf("plan %d has invalid comparison data", index)
 	}
 
-	return reflect.DeepEqual(documents[0], documents[1]), nil
+	decoder := json.NewDecoder(bytes.NewReader(raw))
+	decoder.UseNumber()
+	var document map[string]any
+	if err := decoder.Decode(&document); err != nil {
+		return nil, fmt.Errorf("decode plan %d for comparison: %w", index, err)
+	}
+
+	version, validVersion := document["format_version"].(string)
+	_, validValues := document["planned_values"].(map[string]any)
+	if !validVersion || !strings.HasPrefix(version, "1.") || !validValues {
+		return nil, fmt.Errorf("plan %d has incomplete comparison data", index)
+	}
+
+	delete(document, "terraform_version")
+	delete(document, "timestamp")
+	return document, nil
 }

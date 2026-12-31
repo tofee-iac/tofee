@@ -34,9 +34,10 @@ import (
 
 type applyCmdOpts struct {
 	commonOpts
-	AutoApprove     bool
-	Destroy         bool
-	DeleteWorkspace bool
+	AutoApprove      bool
+	Destroy          bool
+	DeleteWorkspace  bool
+	RefreshStalePlan bool
 }
 
 func applyCmd(opts *applyCmdOpts, temporalOpts *temporal.TemporalOpts) func(cmd *cobra.Command, args []string) error {
@@ -69,6 +70,7 @@ func (opts *applyCmdOpts) run(cmd *cobra.Command, args []string, c client.Client
 		Bool("autoApprove", opts.AutoApprove).
 		Dur("lockTimeout", opts.LockTimeout).
 		Bool("deleteWorkspace", opts.DeleteWorkspace).
+		Bool("refreshStalePlan", opts.RefreshStalePlan).
 		Msg("Apply requested")
 	requireApproval := !opts.AutoApprove && planID == ""
 
@@ -100,7 +102,9 @@ func (opts *applyCmdOpts) run(cmd *cobra.Command, args []string, c client.Client
 	}
 
 	applyOptions := opts.workflowInput()
-	applyOptions.Snapshot = nil
+	if !opts.RefreshStalePlan {
+		applyOptions.Snapshot = nil
+	}
 
 	result, err := updateStackWorkflow[workflows.ApplyResult](
 		cmd,
@@ -108,9 +112,10 @@ func (opts *applyCmdOpts) run(cmd *cobra.Command, args []string, c client.Client
 		workspaceName,
 		workflows.StackWorkflowApplyUpdate,
 		&workflows.ApplyInput{
-			CommonInput: applyOptions,
-			Destroy:     opts.Destroy,
-			PlanID:      planID,
+			CommonInput:      applyOptions,
+			Destroy:          opts.Destroy,
+			PlanID:           planID,
+			RefreshStalePlan: opts.RefreshStalePlan,
 		},
 		renderStreamEvent(cmd.ErrOrStderr()),
 	)
@@ -129,6 +134,14 @@ func (opts *applyCmdOpts) run(cmd *cobra.Command, args []string, c client.Client
 	}
 
 	return opts.deleteWorkspaceIfRequested(cmd, c, workspaceName)
+}
+
+func (opts *applyCmdOpts) preRunE(cmd *cobra.Command, args []string) error {
+	if opts.RefreshStalePlan && (len(args) != 1 || opts.Destroy) {
+		return fmt.Errorf("--refresh-stale-plan requires apply <plan-id>")
+	}
+
+	return opts.commonOpts.preRunE(cmd, args)
 }
 
 func confirmApply(cmd *cobra.Command, workspaceName, planID, operation string) error {
@@ -248,6 +261,12 @@ func newApplyCmd(temporalOpts *temporal.TemporalOpts) *cobra.Command {
 	cmd.Flags().BoolVar(
 		&opts.AutoApprove, "auto-approve",
 		viper.GetBool("auto_approve"), "Skip interactive approval of plan before applying",
+	)
+
+	cmd.Flags().BoolVar(
+		&opts.RefreshStalePlan, "refresh-stale-plan",
+		viper.GetBool("refresh_stale_plan"),
+		"Replan the current checkout and apply only if the approved changes are equivalent",
 	)
 
 	return cmd

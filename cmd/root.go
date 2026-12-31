@@ -224,7 +224,16 @@ func (c *commonOpts) prepareFilePath(cmd *cobra.Command, args []string) error {
 		}
 	}
 
-	ignoreFilePath := snapshotFlag != "" || len(args) > 0
+	refreshStalePlan := false
+	if cmd.Flags().Lookup("refresh-stale-plan") != nil {
+		var err error
+		refreshStalePlan, err = cmd.Flags().GetBool("refresh-stale-plan")
+		if err != nil {
+			return err
+		}
+	}
+
+	ignoreFilePath := snapshotFlag != "" || (len(args) > 0 && !refreshStalePlan)
 
 	if ignoreFilePath {
 		if cmd.Flags().Changed("file-path") {

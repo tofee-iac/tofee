@@ -81,18 +81,23 @@ type UnlockResult struct {
 type ApplyInput struct {
 	CommonInput
 
-	Destroy         bool                            `json:"destroy,omitempty"`
-	DriftPolicyID   string                          `json:"driftPolicyId,omitempty"`
-	Import          *tofu.ImportInput               `json:"import,omitempty"`
-	Move            *tofu.StateMoveInput            `json:"move,omitempty"`
-	PlanID          string                          `json:"planId"`
-	Push            *tofu.StatePushInput            `json:"push,omitempty"`
-	RemoveAddresses []string                        `json:"removeAddresses,omitempty"`
-	ReplaceProvider *tofu.StateReplaceProviderInput `json:"replaceProvider,omitempty"`
-	Untaint         *tofu.UntaintInput              `json:"untaint,omitempty"`
+	Destroy          bool                            `json:"destroy,omitempty"`
+	DriftPolicyID    string                          `json:"driftPolicyId,omitempty"`
+	Import           *tofu.ImportInput               `json:"import,omitempty"`
+	Move             *tofu.StateMoveInput            `json:"move,omitempty"`
+	PlanID           string                          `json:"planId"`
+	RefreshStalePlan bool                            `json:"refreshStalePlan,omitempty"`
+	Push             *tofu.StatePushInput            `json:"push,omitempty"`
+	RemoveAddresses  []string                        `json:"removeAddresses,omitempty"`
+	ReplaceProvider  *tofu.StateReplaceProviderInput `json:"replaceProvider,omitempty"`
+	Untaint          *tofu.UntaintInput              `json:"untaint,omitempty"`
 }
 
 func (i *ApplyInput) Validate() error {
+	if i.RefreshStalePlan {
+		return i.validateStalePlanRefresh()
+	}
+
 	if i.Untaint != nil {
 		return i.validateUntaint()
 	}
@@ -132,6 +137,15 @@ func (i *ApplyInput) Validate() error {
 	}
 
 	return i.CommonRetryPolicy.Validate()
+}
+
+func (i *ApplyInput) validateStalePlanRefresh() error {
+	if i.PlanID == "" || i.Destroy || i.DriftPolicyID != "" || i.Import != nil ||
+		i.Move != nil || i.Push != nil || i.RemoveAddresses != nil || i.ReplaceProvider != nil || i.Untaint != nil {
+		return fmt.Errorf("refresh-stale-plan requires an ordinary saved-plan apply")
+	}
+
+	return i.CommonInput.Validate()
 }
 
 func (i *ApplyInput) validateUntaint() error {
@@ -742,7 +756,11 @@ func resolveStackWorkflowApplySource(
 
 	if input.PlanID != "" {
 		var err error
-		savedPlan, err = getStackWorkflowApplyPlan(ctx, state, input.PlanID, input.Destroy)
+		if input.RefreshStalePlan {
+			savedPlan, err = refreshStackWorkflowApplyPlan(ctx, state, input)
+		} else {
+			savedPlan, err = getStackWorkflowApplyPlan(ctx, state, input.PlanID, input.Destroy)
+		}
 		if err != nil {
 			return activities.CloneInput{}, nil, err
 		}
@@ -959,16 +977,60 @@ func replanStackWorkflowApply(
 	input *ApplyInput,
 	savedPlan *activities.GetPlanResult,
 ) (*activities.GetPlanResult, error) {
+	return replaceStackWorkflowApplyPlan(ctx, state, input, savedPlan, savedPlan.Snapshot, tofu.PlansEquivalent)
+}
+
+func refreshStackWorkflowApplyPlan(
+	ctx workflow.Context,
+	state *stackState,
+	input *ApplyInput,
+) (*activities.GetPlanResult, error) {
+	var reference *activities.GetPlanResult
+	if err := workflow.ExecuteActivity(ctx, a.GetPlan, activities.GetPlanInput{
+		PlanID: input.PlanID, ForReplan: true,
+	}).Get(ctx, &reference); err != nil {
+		return nil, fmt.Errorf("get approved plan reference: %w", err)
+	}
+
+	if reference.WorkflowID != workflow.GetInfo(ctx).WorkflowExecution.ID {
+		return nil, temporal.NewNonRetryableApplicationError(
+			"Plan belongs to another workspace.", tofee.TypeInvalidPlan, nil,
+		)
+	}
+	if reference.Destroy || reference.RefreshOnly {
+		return nil, temporal.NewNonRetryableApplicationError(
+			"Refreshing stale destroy and refresh-only plans is not supported. Generate and review a new plan.",
+			tofee.TypeInvalidPlan, nil,
+		)
+	}
+
+	workflow.GetLogger(ctx).Info("Refreshing approved plan from current checkout",
+		"originalPlanId", input.PlanID,
+		"originalRevisionId", reference.RevisionID,
+		"currentRevisionId", state.RevisionID,
+	)
+
+	return replaceStackWorkflowApplyPlan(ctx, state, input, reference, input.Snapshot, tofu.PlanChangesEquivalent)
+}
+
+func replaceStackWorkflowApplyPlan(
+	ctx workflow.Context,
+	state *stackState,
+	input *ApplyInput,
+	savedPlan *activities.GetPlanResult,
+	snapshot []byte,
+	compare func(json.RawMessage, json.RawMessage) (bool, error),
+) (*activities.GetPlanResult, error) {
 	logger := workflow.GetLogger(ctx)
 	logger.Warn(
-		"Saved plan uses another OpenTofu version; creating replacement",
+		"Creating replacement plan",
 		"planId", input.PlanID,
 	)
 
 	child, err := startPlanWorkflow(ctx, &PlanState{
 		WorkflowID:             savedPlan.WorkflowID,
-		RevisionID:             savedPlan.RevisionID,
-		Snapshot:               savedPlan.Snapshot,
+		RevisionID:             state.RevisionID,
+		Snapshot:               snapshot,
 		Destroy:                savedPlan.Destroy,
 		RefreshOnly:            savedPlan.RefreshOnly,
 		Replace:                savedPlan.Replace,
@@ -1003,7 +1065,7 @@ func replanStackWorkflowApply(
 		)
 	}
 
-	equivalent, err := tofu.PlansEquivalent(savedPlan.Details, ready.Details)
+	equivalent, err := compare(savedPlan.Details, ready.Details)
 	if err != nil || !equivalent {
 		logger.Warn(
 			"Replacement plan requires fresh approval",

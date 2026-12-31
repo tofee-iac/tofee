@@ -35,7 +35,8 @@ import (
 const GetPlanQuery = "getPlan"
 
 type GetPlanInput struct {
-	PlanID string `json:"planId"`
+	PlanID    string `json:"planId"`
+	ForReplan bool   `json:"forReplan,omitempty"`
 }
 
 type GetPlanResult struct {
@@ -71,14 +72,16 @@ func (a *Activities) GetPlan(ctx context.Context, input *GetPlanInput) (*GetPlan
 	logger.Debug("Retrieving saved plan", "planId", input.PlanID)
 	c := activity.GetClient(ctx)
 
-	response, err := c.QueryWorkflowWithOptions(
-		ctx,
-		&client.QueryWorkflowWithOptionsRequest{
-			WorkflowID:           input.PlanID,
-			QueryType:            GetPlanQuery,
-			QueryRejectCondition: enums.QUERY_REJECT_CONDITION_NOT_OPEN,
-		},
-	)
+	request := &client.QueryWorkflowWithOptionsRequest{
+		WorkflowID:           input.PlanID,
+		QueryType:            GetPlanQuery,
+		QueryRejectCondition: enums.QUERY_REJECT_CONDITION_NOT_OPEN,
+	}
+	if input.ForReplan {
+		request.QueryRejectCondition = enums.QUERY_REJECT_CONDITION_UNSPECIFIED
+	}
+
+	response, err := c.QueryWorkflowWithOptions(ctx, request)
 	if err != nil {
 		if _, ok := errors.AsType[*serviceerror.NotFound](err); ok {
 			return nil, temporal.NewNonRetryableApplicationError(
@@ -105,6 +108,33 @@ func (a *Activities) GetPlan(ctx context.Context, input *GetPlanInput) (*GetPlan
 		return nil, fmt.Errorf("error decoding plan %q: %w", input.PlanID, err)
 	}
 
+	plan, err := prepareRetrievedPlan(input, &result)
+	if err != nil {
+		return nil, err
+	}
+
+	logger.Debug("Saved plan retrieved", "planId", input.PlanID, "workspaceId", result.WorkflowID,
+		"revisionId", result.RevisionID, "forReplan", input.ForReplan)
+	return plan, nil
+}
+
+func prepareRetrievedPlan(input *GetPlanInput, result *GetPlanResult) (*GetPlanResult, error) {
+	if input.ForReplan {
+		if len(result.Plan) == 0 || len(result.Details) == 0 || len(result.Snapshot) == 0 || result.RevisionID == nil {
+			return nil, temporal.NewNonRetryableApplicationError(
+				"Plan has no complete approval reference. Generate and review a new plan.",
+				tofee.TypeInvalidPlan,
+				nil,
+			)
+		}
+
+		// Historical artefacts are references for comparison, never executable inputs.
+		result.Plan = nil
+		result.PlanFile = ""
+		result.ExecutionDir = ""
+		return result, nil
+	}
+
 	if !result.IsReady {
 		return nil, temporal.NewApplicationError("plan is not ready", tofee.TypePlanNotReady)
 	}
@@ -114,6 +144,5 @@ func (a *Activities) GetPlan(ctx context.Context, input *GetPlanInput) (*GetPlan
 		)
 	}
 
-	logger.Debug("Saved plan retrieved", "planId", input.PlanID, "workspaceId", result.WorkflowID, "revisionId", result.RevisionID)
-	return &result, nil
+	return result, nil
 }
