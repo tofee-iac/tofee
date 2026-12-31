@@ -31,7 +31,7 @@ RUN go generate ./... \
   && go build \
   -ldflags \
   "-w -s -X $GIT_REPO/cmd.Version=$VERSION -X $GIT_REPO/cmd.GitCommit=$GIT_COMMIT" \
-  -o /go/bin/app
+  -o /go/bin/tofee
 COPY --from=tofu /usr/local/bin/tofu /usr/local/bin/tofu
 COPY --from=cosmtrek/air /go/bin/air /go/bin/air
 ENTRYPOINT [ "air" ]
@@ -44,6 +44,6 @@ ENV VERSION="${VERSION}"
 WORKDIR /app
 COPY --from=tofu /usr/local/bin/tofu /usr/local/bin/tofu
 COPY --from=builder /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/ca-certificates.crt
-COPY --from=builder /go/bin/app /app
+COPY --from=builder /go/bin/tofee /app
 USER 65532
-ENTRYPOINT [ "/app/app" ]
+ENTRYPOINT [ "/app/tofee" ]
