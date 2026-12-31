@@ -132,9 +132,9 @@ destroy managed infrastructure or close its Temporal workspaces.
 
 ## Requirements
 
-| Repository | Name | Version |
-|------------|------|---------|
-| https://charts.rustfs.com | rustfs | ^1.0.0 |
+| Repository | Name | Version | Condition |
+|------------|------|---------|-----------|
+| https://charts.rustfs.com | rustfs | ^1.0.0 | rustfs.enabled |
 
 ## Values
 
@@ -200,4 +200,3 @@ destroy managed infrastructure or close its Temporal workspaces.
 | tolerations | list | `[]` | Pod tolerations |
 | volumeMounts | list | `[]` | Additional volumeMounts on the output Deployment definition. |
 | volumes | list | `[]` | Additional volumes on the output Deployment definition. |
-
