@@ -18,6 +18,7 @@ Tofee is currently a proof of concept. Feedback and experimentation are welcome.
 
 * [Quick start](#quick-start)
 * [How it works](#how-it-works)
+* [CLI](#cli)
 * [Plans and configuration](#plans-and-configuration)
 * [Workspaces and state](#workspaces-and-state)
 * [Scheduled drift detection](#scheduled-drift-detection)
@@ -90,6 +91,10 @@ above the configured threshold, including large configuration and state snapshot
 External storage is required for both the CLI and workers. They need access to
 the same bucket and compatible data-converter settings. Provider credentials
 normally belong on the worker.
+
+## CLI
+
+See the [CLI command reference](docs/cli/tofee.md) for commands, flags and defaults.
 
 ## Plans and configuration
 

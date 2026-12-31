@@ -52,4 +52,12 @@ repos:
         args:
           - --chart-search-root=./charts/tofee
           - --template-files=./README.tpl
-exclude: ^charts/tofee/README\.md$
+  - repo: local
+    hooks:
+      - id: cli-docs
+        name: Generate CLI documentation
+        entry: make docs
+        language: system
+        pass_filenames: false
+        always_run: true
+exclude: ^(charts/tofee/README\.md|docs/cli/.*\.md)$

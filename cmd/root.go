@@ -528,10 +528,18 @@ func newRootCmd() (cmd *cobra.Command, closeLogger func() error) {
 	})
 
 	workerCommand = newWorkerCmd(opts.temporalOpts)
+	registerCommands(rootCmd, workerCommand, &opts)
 
+	return rootCmd, func() error {
+		return logWriterClose()
+	}
+}
+
+func registerCommands(rootCmd, workerCmd *cobra.Command, opts *rootOpts) {
 	rootCmd.AddCommand(
 		newApplyCmd(opts.temporalOpts),
 		newDestroyCmd(opts.temporalOpts),
+		newGenerateDocsCmd(),
 		newImportCmd(opts.temporalOpts),
 		newOutputCmd(opts.temporalOpts),
 		newPlanCmd(opts.temporalOpts),
@@ -540,14 +548,10 @@ func newRootCmd() (cmd *cobra.Command, closeLogger func() error) {
 		newStateCmd(opts.temporalOpts),
 		newTaintCmd(),
 		newUntaintCmd(opts.temporalOpts),
-		workerCommand,
+		workerCmd,
 		newVersionCmd(),
 		workspace.New(opts.temporalOpts),
 	)
-
-	return rootCmd, func() error {
-		return logWriterClose()
-	}
 }
 
 func registerExternalStorageFlags(cmd *cobra.Command, opts *rootOpts) {

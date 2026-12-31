@@ -23,6 +23,10 @@ else
 endif
 .PHONY: cruft-update
 
+docs:
+	@go run . generate-docs
+.PHONY: docs
+
 drift:
 	@temporal workflow execute \
 		--type DriftWorkflow \
