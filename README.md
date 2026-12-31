@@ -30,8 +30,10 @@ Tofee is currently a proof of concept. Feedback and experimentation are welcome.
 
 ## Quick start
 
-Install [Docker Compose](https://docs.docker.com/compose/install/) and the Tofee
-CLI from [Releases](https://github.com/tofee-iac/tofee/releases). From a checkout:
+Install [Docker Compose](https://docs.docker.com/compose/install/),
+[OpenTofu](https://opentofu.org/docs/intro/install/), the
+[Temporal CLI](https://docs.temporal.io/cli) and the Tofee CLI from
+[Releases](https://github.com/tofee-iac/tofee/releases). From a checkout:
 
 ```sh
 git clone https://github.com/tofee-iac/tofee.git
@@ -39,23 +41,33 @@ cd tofee
 set -a
 . ./dev/example.env
 set +a
-docker compose -f dev/compose.yaml up -d --build --wait
+docker compose -f dev/compose.yaml up -d --wait
+tofee worker
+```
 
+Compose runs the dependencies. The worker runs on your machine and uses OpenTofu
+from your PATH. In a second terminal, from the repository root:
+
+```sh
+set -a
+. ./dev/example.env
+set +a
+# Activate the published worker version after it starts polling.
+temporal worker deployment set-current-version --deployment-name tofee \
+  --build-id "$(tofee version | sed -n 's/^Git commit: //p')"
 cd examples/basic
 tofee apply
 tofee output
 ```
 
-Compose runs Temporal, RustFS, Floci and a worker built from this checkout,
-including OpenTofu. The CLI stays on your machine. The example creates an S3
-bucket in Floci; review the plan and type `yes` to apply it.
-
-Run `tofee plan` followed by `tofee apply plan:<id>` to save and apply a plan
+The example creates an S3 bucket in Floci; review the plan and type `yes` to apply
+it. Run `tofee plan` followed by `tofee apply plan:<id>` to save and apply a plan
 separately. Source `dev/example.env` in each new CLI terminal. These credentials
 are for local development.
 
-Use `tofee destroy` to remove the example infrastructure. From the repository root,
-`docker compose -f dev/compose.yaml down` stops the stack and keeps its data volumes.
+Use `tofee destroy` to remove the example infrastructure. Stop the worker with
+Ctrl+C. From the repository root, `docker compose -f dev/compose.yaml down` stops
+the dependencies and keeps their data volumes.
 
 ## How it works
 
@@ -208,6 +220,14 @@ live OpenTofu progress. For payload encryption, see `--convert-data`,
 The [Helm chart](charts/tofee/README.md) deploys workers with optional RustFS payload
 storage. Temporal is configured separately.
 
+Published binaries and images enable pinned Temporal worker versioning using the
+Git commit as the Build ID and `tofee` as the default deployment name. Without the
+Temporal Worker Controller, activate each new version after it starts polling,
+as in the quick start. The Build ID is printed in the worker startup log and by
+`tofee version`. Use the Temporal CLI's address, namespace and authentication
+options for your server. Keep older workers available while workflows are pinned
+to them. See [Temporal's rollout guidance](https://docs.temporal.io/production-deployment/worker-deployments/worker-versioning/roll-out-and-pin).
+
 To build the host CLI from source, use the Go toolchain in [go.mod](go.mod):
 
 ```sh
@@ -215,9 +235,12 @@ go build -o ./tmp/tofee .
 export PATH="$PWD/tmp:$PATH"
 ```
 
-Compose stores Temporal, RustFS and Floci data in named volumes. Worker execution
-files are temporary. The Temporal UI is at <http://localhost:18233>; inspect worker
-logs with `docker compose -f dev/compose.yaml logs -f worker`.
+This source build leaves the Build ID empty and disables worker versioning, so
+skip the activation command when using it or `go run . worker`.
+
+Compose stores dependency data in named volumes. Worker execution files are
+temporary. The Temporal UI is at <http://localhost:8233>. Worker logs appear in
+the terminal running `tofee worker`.
 
 The [devcontainer](.devcontainer/devcontainer.json) includes development tools.
 `make minikube` installs local cluster dependencies, including Temporal and Floci;

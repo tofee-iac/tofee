@@ -33,13 +33,15 @@ import (
 
 func TestPlanActivityArtifacts(t *testing.T) {
 	for _, tt := range []struct {
-		name, exit                             string
-		changed, badConfiguration, missingLock bool
+		name, exit                                          string
+		changed, badConfiguration, missingLock, invalidLock bool
 	}{
 		{name: "no changes", exit: "0"},
 		{name: "changed plan", exit: "2", changed: true},
 		{name: "invalid configuration", exit: "1", badConfiguration: true},
-		{name: "missing dependency lock", exit: "0", missingLock: true},
+		{name: "no changes without providers", exit: "0", missingLock: true},
+		{name: "changed plan without providers", exit: "2", changed: true, missingLock: true},
+		{name: "unreadable dependency lock", exit: "0", invalidLock: true},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			output := `{"type":"change_summary"}`
@@ -48,7 +50,9 @@ func TestPlanActivityArtifacts(t *testing.T) {
 			}
 			instance := activityCommandFixture(t, output, tt.exit)
 			dir := t.TempDir()
-			if !tt.missingLock {
+			if tt.invalidLock {
+				require.NoError(t, os.Mkdir(filepath.Join(dir, tofu.DependencyLockFile), 0o700))
+			} else if !tt.missingLock {
 				require.NoError(t, os.WriteFile(filepath.Join(dir, tofu.DependencyLockFile), []byte("locked provider versions"), 0o600))
 			}
 			c := mocks.NewClient(t)
@@ -64,7 +68,7 @@ func TestPlanActivityArtifacts(t *testing.T) {
 				events, decodeErr := tofee.OperationFailureEvents(err)
 				require.NoError(t, decodeErr)
 				assert.Len(t, events.ErrorDiagnostics(), 1)
-			} else if tt.missingLock {
+			} else if tt.invalidLock {
 				assert.ErrorContains(t, err, "dependency lock file")
 			} else {
 				require.NoError(t, err)
@@ -72,7 +76,11 @@ func TestPlanActivityArtifacts(t *testing.T) {
 				require.NoError(t, encoded.Get(&result))
 				assert.Equal(t, tt.changed, result.HasChanges)
 				assert.Equal(t, []byte("binary plan"), result.Plan)
-				assert.Equal(t, []byte("locked provider versions"), result.DependencyLock)
+				if tt.missingLock {
+					assert.Empty(t, result.DependencyLock)
+				} else {
+					assert.Equal(t, []byte("locked provider versions"), result.DependencyLock)
+				}
 				assert.JSONEq(t, `{"format_version":"1.0","resource_changes":[]}`, string(result.Details))
 			}
 		})

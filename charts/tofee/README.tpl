@@ -110,6 +110,20 @@ first, configure shared execution storage, and set both the worker's `config`
 connection settings and `controller.connection` settings. The controller does not
 supply credentials to the worker process.
 
+Without the controller, activate each published worker version after it starts
+polling. Use the Build ID from the worker startup log and your Temporal connection
+settings:
+
+```sh
+temporal worker deployment set-current-version \
+  --address temporal.example.com:7233 --namespace default \
+  --deployment-name tofee --build-id "WORKER_GIT_COMMIT"
+```
+
+The deployment name defaults to `tofee`; use your configured `deployment-name`
+if changed. Repeat this on upgrades and keep older workers available while
+workflows remain pinned to them. The controller manages promotion when enabled.
+
 ## Upgrade and uninstall
 
 Repeat the install command with your updated values to upgrade. Remove the worker

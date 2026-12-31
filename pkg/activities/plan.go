@@ -19,6 +19,7 @@ package activities
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -111,7 +112,7 @@ func (a *Activities) Plan(ctx context.Context, input *PlanInput) (*PlanResult, e
 	dependencyLock, err := os.ReadFile(
 		filepath.Join(input.Dir, tofu.DependencyLockFile),
 	)
-	if err != nil {
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
 		return nil, fmt.Errorf("error reading plan dependency lock file: %w", err)
 	}
 

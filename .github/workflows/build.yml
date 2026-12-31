@@ -158,11 +158,14 @@ jobs:
           helm template tofee charts/tofee > /dev/null
 
           for controller in false true; do
-            helm template tofee charts/tofee \
-              --set controller.enabled="$controller" \
-              --set tmpVolume.source.emptyDir=null \
-              --set tmpVolume.source.persistentVolumeClaim.claimName=existing-data \
-              > /dev/null
+            for autoscaling in false true; do
+              helm template tofee charts/tofee \
+                --set controller.enabled="$controller" \
+                --set autoscaling.enabled="$autoscaling" \
+                --set tmpVolume.source.emptyDir=null \
+                --set tmpVolume.source.persistentVolumeClaim.claimName=existing-data \
+                > /dev/null
+            done
           done
 
       - name: Package Helm chart

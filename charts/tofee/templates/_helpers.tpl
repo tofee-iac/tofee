@@ -211,3 +211,23 @@ template:
       {{- toYaml . | nindent 8 }}
     {{- end }}
 {{- end }}
+
+{{/* Metrics shared by Deployment and Worker Controller autoscaling. */}}
+{{- define "tofee.autoscalingMetrics" -}}
+{{- if .Values.autoscaling.targetCPUUtilizationPercentage }}
+- type: Resource
+  resource:
+    name: cpu
+    target:
+      type: Utilization
+      averageUtilization: {{ .Values.autoscaling.targetCPUUtilizationPercentage }}
+{{- end }}
+{{- if .Values.autoscaling.targetMemoryUtilizationPercentage }}
+- type: Resource
+  resource:
+    name: memory
+    target:
+      type: Utilization
+      averageUtilization: {{ .Values.autoscaling.targetMemoryUtilizationPercentage }}
+{{- end }}
+{{- end }}
